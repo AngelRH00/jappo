@@ -1,0 +1,107 @@
+package dev.sangurasu
+
+import android.app.Activity
+import android.app.ActivityOptions
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import dev.sangurasu.capture.CaptureService
+import dev.sangurasu.domain.wrapIndex
+import dev.sangurasu.ui.SangurasuScreen
+
+class MainActivity : ComponentActivity() {
+    private val state get() = (application as SangurasuApplication).state
+    private var lastAxis = 0L
+    private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            startForegroundService(Intent(this, CaptureService::class.java).putExtra("permission", result.data))
+        } else state.status = "Screen capture permission was not granted."
+    }
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            lifecycleScopeLaunchImage(uri)
+        }
+    }
+    private fun lifecycleScopeLaunchImage(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                    options.inSampleSize = 1
+                    while (options.outWidth / options.inSampleSize > 4096 || options.outHeight / options.inSampleSize > 4096) options.inSampleSize *= 2
+                    options.inJustDecodeBounds = false
+                    contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                } ?: error("Unsupported image")
+                state.overlayAction?.invoke(null)
+                state.process(bitmap, showOverlay = false)
+            } catch (error: Exception) { state.status = "Image import failed: ${error.message}" }
+        }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        val displays = getSystemService(DisplayManager::class.java).displays.toList()
+        setContent { SangurasuScreen(state,
+            onStart = { capturePermission.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) },
+            onOverlay = { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) },
+            onImport = { imagePicker.launch("image/*") },
+            diagnostics = displays.joinToString("\n") { "Display ${it.displayId}: ${it.name} (${it.mode.physicalWidth} × ${it.mode.physicalHeight})" },
+            displays = displays.map { it.displayId to it.name },
+            onMove = { id ->
+                try {
+                    val options = ActivityOptions.makeBasic().setLaunchDisplayId(id)
+                    startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK), options.toBundle())
+                    finish()
+                } catch (error: Exception) { state.status = "Cannot move to this display: ${error.message}. Use the Thor launcher." }
+            }
+        ) }
+    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val controller = event.source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD || event.source and InputDevice.SOURCE_DPAD == InputDevice.SOURCE_DPAD || event.device?.sources?.and(InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        if (!controller) return super.dispatchKeyEvent(event)
+        val supported = event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_L1)
+        if (!supported) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            state.inputStatus = "Button ${event.keyCode} (${event.device?.name ?: "controller"})"
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_R1 -> if (event.repeatCount == 0) state.capture()
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> state.move(-1)
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> state.move(1)
+                KeyEvent.KEYCODE_BUTTON_A -> if (!state.detail) state.select(state.selected) else state.tab = 1
+                KeyEvent.KEYCODE_BUTTON_B -> state.back()
+                KeyEvent.KEYCODE_BUTTON_L1 -> state.tab = wrapIndex(state.tab, 1, 3)
+            }
+        }
+        return true
+    }
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK || event.action != MotionEvent.ACTION_MOVE) return super.onGenericMotionEvent(event)
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAxis < 220) return true
+        fun axis(id: Int) = event.getAxisValue(id).let { if (kotlin.math.abs(it) > 0.55f) if (it > 0) 1 else -1 else 0 }
+        val left = axis(MotionEvent.AXIS_Y).takeIf { it != 0 } ?: axis(MotionEvent.AXIS_X)
+        val rightX = axis(MotionEvent.AXIS_Z)
+        val rightY = axis(MotionEvent.AXIS_RZ)
+        if (left != 0) state.move(left)
+        if (rightX != 0) state.tab = wrapIndex(state.tab, rightX, 3)
+        if (rightY != 0) state.scrollAction?.invoke(rightY)
+        if (left != 0 || rightX != 0 || rightY != 0) { lastAxis = now; state.inputStatus = "Sticks: left=$left right=$rightX,$rightY" }
+        return true
+    }
+}

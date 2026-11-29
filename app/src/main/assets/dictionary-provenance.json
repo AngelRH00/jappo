@@ -1,0 +1,14 @@
+{
+  "JMdict_e.gz": {
+    "url": "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz",
+    "sha256": "e16010e7871d5edf4dcd2ee5c9eaa769bd2489395a2ae81a4366645de0b2ec26"
+  },
+  "kanjidic2.xml.gz": {
+    "url": "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz",
+    "sha256": "e5a0c8e381d22143cfb501170dd40fb1216adf5f2aaab23f3081c126c58b76ff"
+  },
+  "counts": {
+    "words": 500435,
+    "kanji": 13108
+  }
+}

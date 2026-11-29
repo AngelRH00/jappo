@@ -1,0 +1,78 @@
+# Sangurasu
+
+Android Japanese reading companion for AYN Thor (Android 13), initially targeting Eden 0.2.1. This is an **experimental alpha**, not a verified device compatibility claim.
+
+## Build
+
+Requirements: JDK 17, Android SDK platform 35 / build tools 35, Python 3, network access for dependencies and official dictionary distributions.
+
+1. Set `ANDROID_HOME` or create untracked `local.properties` with `sdk.dir=...`.
+2. Run `python3 tools/build_dictionary.py` (downloads EDRDG data and creates the bundled SQLite dictionary).
+3. Run `python3 tools/test_dictionary.py`.
+4. Run `./gradlew assembleDebug testDebugUnitTest lintDebug`.
+5. Install `app/build/outputs/apk/debug/app-debug.apk`.
+
+The generated dictionary is not committed. `dictionary-provenance.json` records source URLs, source hashes and counts. Archive the source distributions if exact rebuilding of a release is needed: upstream dictionaries change daily. JDK/SDK and signing keys are not stored in Git.
+
+## First run on Thor
+
+1. Open Settings and review detected display IDs. Move the reader to the lower display using the provided buttons or Thor launcher.
+2. Grant overlay access if upper-screen selection is desired.
+3. Start capture and accept Android's system dialog. Android 13 captures the default display; verify it is the upper display.
+4. Run Eden on the upper screen. Return input focus to Sangurasu without stopping capture.
+5. Use Capture / R1, or import a screenshot using Open image to test OCR independently.
+6. Select a text block. Dictionary and readings are available offline immediately.
+7. Download the selected translation models explicitly from Settings. First-time models require a network connection; subsequent translation is local.
+8. Stop capture from the app or notification when done.
+
+## Controller defaults
+
+- D-pad / left stick: text blocks, or words inside a consultation.
+- A: open selection / word information. B: back.
+- R1: capture when this app receives the event.
+- Right stick horizontal: tabs. Vertical: scroll.
+- L1: cycle information tabs.
+
+Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verified on Thor. Rebinding is a follow-up; this alpha has fixed A/B bindings.
+
+## Implemented
+
+- MediaProjection foreground service with explicit permission and stop control.
+- Bundled ML Kit Japanese OCR; full screen or lower-half region.
+- Separate display launch controls and display diagnostics.
+- Experimental default-display touch overlays with short expiry to reduce stale highlights.
+- Screenshot import without overlay placement.
+- Original text copy/edit, correction re-analysis, Kuromoji word readings/lemmas.
+- Offline JMdict English definitions and KANJIDIC2 lookups.
+- Optional local ML Kit translation models, confirmation/skip preference, Wi-Fi preference, deletion confirmation.
+- English, Spanish, French, German, Italian and Portuguese translation destinations in the alpha UI.
+- Experimental stable-frame automatic mode with consultation freezing and pending-result handling.
+- Controller navigation and responsive, scrollable portrait/landscape UI.
+
+## Not yet implemented / not verified
+
+- **Thor/Eden device behavior is unverified**: capture surface, default-display identity, overlay positioning, focus and controller routing require physical tests.
+- No real game pause, input interception/blocking, global controller hook, accessibility service or root.
+- Region selection is currently full screen / lower half, not arbitrary dragged rectangles.
+- No manual preprocessing controls, perspective correction, OCR engine comparison, or accuracy benchmark against the six supplied reference images.
+- Automatic mode uses grayscale change detection; animated backgrounds and color-only changes are limitations. Highlights expire after 3.5 seconds; recapture to reselect above or use the list below.
+- No configurable button bindings or per-game profiles yet.
+- No saved capture/history, Discord, AI, or Anki integration.
+- No guarantee that a kanji's individual reading can be inferred from the word reading.
+- Definitions are dictionary senses, not frequency-ranked contextual explanations. Names and segmentation can be wrong.
+- Translation model sizes shown by the UI are estimates, not exact SDK download measurements.
+- No release signing/publishing or remote Git repository configured.
+
+## Architecture
+
+`capture/`: projection lifecycle and overlays. `domain/`: immutable scan/region/reading data and stability gate. `language/`: separate analyzer, dictionary and translation contracts/providers. `AppState`: screen state and request cancellation. `ui/`: Compose presentation. `MainActivity`: permissions, image import and input routing.
+
+A consultation stays fixed when another scan arrives. Editing invalidates analysis; switching words cancels the previous dictionary request. Imported images never create screen-coordinate overlays. Models are downloaded only through the explicit action, even when confirmation is hidden.
+
+## Privacy and attribution
+
+Images/text are processed locally by ML Kit. ML Kit may contact Google for updates and send performance/usage metrics; see https://developers.google.com/ml-kit/terms. No custom server receives screenshots or text. MediaProjection stays active until stopped; its lifetime is displayed by Android's notification. Capture images are not persisted as history.
+
+Translation: Google. JMdict and KANJIDIC2 © EDRDG / Jim Breen, CC BY-SA 4.0. The generated dictionary is a derived database under that license, separate from application code. Sources: https://www.edrdg.org/edrdg/licence.html. Kuromoji Apache 2.0 and IPADIC notices are included in `app/src/main/assets/licenses/`.
+
+No source-code publication license has yet been chosen by the owner. Do not assume permission to publish the project publicly.

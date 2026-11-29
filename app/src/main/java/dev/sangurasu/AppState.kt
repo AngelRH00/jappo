@@ -47,7 +47,7 @@ class AppState(application: Application) {
 
     fun saveSettings() { prefs.edit().putBoolean("lowerRegion", lowerRegion).putString("target", target).putBoolean("wifi", wifiOnly).putBoolean("hideDownload", hideDownloadPrompt).apply() }
     fun capture() { captureAction?.invoke() ?: run { status = "Start screen capture first." } }
-    fun process(bitmap: Bitmap) {
+    fun process(bitmap: Bitmap, showOverlay: Boolean = true) {
         if (busy) { bitmap.recycle(); return }
         busy = true
         scope.launch {
@@ -61,17 +61,17 @@ class AppState(application: Application) {
                 }
                 val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
                 if (detail) { pending = next; status = "New capture available; your consultation is frozen."; overlayAction?.invoke(null) }
-                else applyScan(next)
+                else applyScan(next, showOverlay)
             } catch (error: Exception) { status = "OCR failed: ${error.message}" }
             finally { cropped?.recycle(); bitmap.recycle(); busy = false }
         }
     }
-    private fun applyScan(value: Scan) {
+    private fun applyScan(value: Scan, showOverlay: Boolean = true) {
         scan = value; selected = 0; pending = null
         status = "${value.regions.size} text blocks detected. Select a block to consult."
-        overlayAction?.invoke(value)
+        overlayAction?.invoke(if (showOverlay) value else null)
     }
-    fun acceptPending() { detail = false; lookupJob?.cancel(); wordJob?.cancel(); pending?.let(::applyScan) }
+    fun acceptPending() { detail = false; lookupJob?.cancel(); wordJob?.cancel(); pending?.let { applyScan(it, false) } }
     fun select(index: Int) {
         val region = scan?.regions?.getOrNull(index) ?: return
         selected = index; detail = true; text = region.text; tab = 0; analyze()
