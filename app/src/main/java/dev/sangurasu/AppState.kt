@@ -1,0 +1,123 @@
+package dev.sangurasu
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.runtime.*
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import dev.sangurasu.domain.*
+import dev.sangurasu.language.LanguageEngine
+import kotlinx.coroutines.*
+import kotlinx.coroutines.tasks.await
+
+class AppState(application: Application) {
+    private val prefs = application.getSharedPreferences("settings", 0)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+    val language = LanguageEngine(application)
+    var status by mutableStateOf("Start capture, then switch to Eden. R1 captures when Sangurasu has focus.")
+    var capturing by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    var auto by mutableStateOf(false)
+    var lowerRegion by mutableStateOf(prefs.getBoolean("lowerRegion", false))
+    var scan by mutableStateOf<Scan?>(null)
+    var pending by mutableStateOf<Scan?>(null)
+    var selected by mutableIntStateOf(0)
+    var detail by mutableStateOf(false)
+    var text by mutableStateOf("")
+    var translated by mutableStateOf("")
+    var readings by mutableStateOf<List<Reading>>(emptyList())
+    var wordIndex by mutableIntStateOf(0)
+    var definition by mutableStateOf("")
+    var kanji by mutableStateOf("")
+    var tab by mutableIntStateOf(0)
+    var target by mutableStateOf(prefs.getString("target", "en") ?: "en")
+    var wifiOnly by mutableStateOf(prefs.getBoolean("wifi", true))
+    var hideDownloadPrompt by mutableStateOf(prefs.getBoolean("hideDownload", false))
+    var downloading by mutableStateOf(false)
+    var inputStatus by mutableStateOf("No controller input yet")
+    var captureAction: (() -> Unit)? = null
+    var stopAction: (() -> Unit)? = null
+    var overlayAction: ((Scan?) -> Unit)? = null
+    var scrollAction: ((Int) -> Unit)? = null
+    private var lookupJob: Job? = null
+    private var wordJob: Job? = null
+    private var sequence = 0L
+
+    fun saveSettings() { prefs.edit().putBoolean("lowerRegion", lowerRegion).putString("target", target).putBoolean("wifi", wifiOnly).putBoolean("hideDownload", hideDownloadPrompt).apply() }
+    fun capture() { captureAction?.invoke() ?: run { status = "Start screen capture first." } }
+    fun process(bitmap: Bitmap) {
+        if (busy) { bitmap.recycle(); return }
+        busy = true
+        scope.launch {
+            var cropped: Bitmap? = null
+            try {
+                val top = if (lowerRegion) bitmap.height / 2 else 0
+                val input = if (top > 0) Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bitmap.height - top).also { cropped = it } else bitmap
+                val result = recognizer.process(InputImage.fromBitmap(input, 0)).await()
+                val regions = result.textBlocks.mapNotNull { block ->
+                    block.boundingBox?.let { rect -> TextRegion(block.text, Box(rect.left.toFloat(), (rect.top + top).toFloat(), rect.right.toFloat(), (rect.bottom + top).toFloat())) }
+                }
+                val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
+                if (detail) { pending = next; status = "New capture available; your consultation is frozen."; overlayAction?.invoke(null) }
+                else applyScan(next)
+            } catch (error: Exception) { status = "OCR failed: ${error.message}" }
+            finally { cropped?.recycle(); bitmap.recycle(); busy = false }
+        }
+    }
+    private fun applyScan(value: Scan) {
+        scan = value; selected = 0; pending = null
+        status = "${value.regions.size} text blocks detected. Select a block to consult."
+        overlayAction?.invoke(value)
+    }
+    fun acceptPending() { detail = false; lookupJob?.cancel(); wordJob?.cancel(); pending?.let(::applyScan) }
+    fun select(index: Int) {
+        val region = scan?.regions?.getOrNull(index) ?: return
+        selected = index; detail = true; text = region.text; tab = 0; analyze()
+    }
+    fun analyze() {
+        lookupJob?.cancel(); wordJob?.cancel()
+        val query = text
+        val destination = target
+        readings = emptyList(); translated = "Processing…"; definition = ""; kanji = ""
+        lookupJob = scope.launch {
+            try {
+                readings = language.readings(query); wordIndex = 0; lookupWord()
+                translated = if (language.modelsReady(destination)) language.translate(query, destination) else "Download the offline translation model in Settings. Dictionary lookup already works offline."
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) { translated = "Analysis unavailable: ${error.message}" }
+        }
+    }
+    fun lookupWord() {
+        wordJob?.cancel()
+        val word = readings.getOrNull(wordIndex) ?: return
+        definition = "Loading…"; kanji = ""
+        wordJob = scope.launch {
+            try { definition = language.definition(word); kanji = language.kanji(word.surface) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (error: Exception) { definition = "Dictionary unavailable: ${error.message}" }
+        }
+    }
+    fun move(delta: Int) {
+        if (detail) { wordIndex = wrapIndex(wordIndex, delta, readings.size); lookupWord() }
+        else selected = wrapIndex(selected, delta, scan?.regions?.size ?: 0)
+    }
+    fun back(): Boolean {
+        if (!detail) return false
+        detail = false; lookupJob?.cancel(); wordJob?.cancel()
+        return true
+    }
+    fun download() {
+        if (downloading) return
+        downloading = true
+        scope.launch {
+            try { language.download(target, wifiOnly); status = "Translation models ready for offline use."; if (detail) analyze() }
+            catch (error: Exception) { status = "Download failed: ${error.message}" }
+            finally { downloading = false }
+        }
+    }
+    fun deleteModels() { scope.launch { try { language.deleteModels(); status = "Translation models removed." } catch (error: Exception) { status = "Could not remove models: ${error.message}" } } }
+}
+
+class SangurasuApplication : Application() { val state by lazy { AppState(this) } }
