@@ -2,6 +2,10 @@
 
 Android Japanese reading companion for AYN Thor (Android 13), initially targeting Eden 0.2.1. This is an **experimental alpha**, not a verified device compatibility claim.
 
+## Current alpha
+
+Verified APK: `dist/jappo-0.1.0-alpha.apk`. See `docs/VALIDATION.md` and `docs/PRIMERA_PRUEBA.md`. Git remains local until a remote is connected and a push is verified.
+
 ## Build
 
 Requirements: JDK 17, Android SDK platform 35 / build tools 35, Python 3, network access for dependencies and official dictionary distributions.
