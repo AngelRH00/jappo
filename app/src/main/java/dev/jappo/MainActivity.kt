@@ -1,4 +1,4 @@
-package dev.sangurasu
+package dev.jappo
 
 import android.app.Activity
 import android.app.ActivityOptions
@@ -19,12 +19,12 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import dev.sangurasu.capture.CaptureService
-import dev.sangurasu.domain.wrapIndex
-import dev.sangurasu.ui.SangurasuScreen
+import dev.jappo.capture.CaptureService
+import dev.jappo.domain.wrapIndex
+import dev.jappo.ui.JappoScreen
 
 class MainActivity : ComponentActivity() {
-    private val state get() = (application as SangurasuApplication).state
+    private val state get() = (application as JappoApplication).state
     private var lastAxis = 0L
     private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -57,7 +57,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         val displays = getSystemService(DisplayManager::class.java).displays.toList()
-        setContent { SangurasuScreen(state,
+        setContent { JappoScreen(state,
+            onControllerKey = { handleControllerKey(it) },
             onStart = { capturePermission.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) },
             onOverlay = { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) },
             onImport = { imagePicker.launch("image/*") },
@@ -72,11 +73,14 @@ class MainActivity : ComponentActivity() {
             }
         ) }
     }
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = handleControllerKey(event) || super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = handleControllerKey(event) || super.onKeyUp(keyCode, event)
+
+    private fun handleControllerKey(event: KeyEvent): Boolean {
         val controller = event.source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD || event.source and InputDevice.SOURCE_DPAD == InputDevice.SOURCE_DPAD || event.device?.sources?.and(InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        if (!controller) return super.dispatchKeyEvent(event)
+        if (!controller) return false
         val supported = event.keyCode in setOf(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_L1)
-        if (!supported) return super.dispatchKeyEvent(event)
+        if (!supported) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
             state.inputStatus = "Button ${event.keyCode} (${event.device?.name ?: "controller"})"
             when (event.keyCode) {

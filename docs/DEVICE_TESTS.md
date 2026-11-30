@@ -3,12 +3,12 @@
 Target: Android 13, Eden 0.2.1. Game and device build number to record during testing.
 
 - [ ] Record display IDs, sizes, orientation and which display is default.
-- [ ] Open Sangurasu below and Eden above; neither replaces the other.
-- [ ] Accept capture; screenshot contains Eden, not Sangurasu or a black frame.
+- [ ] Open Jappo below and Eden above; neither replaces the other.
+- [ ] Accept capture; screenshot contains Eden, not Jappo or a black frame.
 - [ ] Deny capture; app remains usable. Stop and restart capture with fresh consent.
 - [ ] Tap detected upper block; correct text opens below. Outside touches still reach the game as permitted by Android.
 - [ ] Verify no overlays enter OCR; verify expiration and no imported-image overlays.
-- [ ] Test R1, A/B, D-pad, left stick, right Z/RZ axes with Sangurasu focused.
+- [ ] Test R1, A/B, D-pad, left stick, right Z/RZ axes with Jappo focused.
 - [ ] Test Eden-focused input separately; no global shortcut guarantee.
 - [ ] Capture text; original copying and correction trigger the expected analysis.
 - [ ] Download Japanese/English model; disable network and verify OCR, readings, dictionary and translation.

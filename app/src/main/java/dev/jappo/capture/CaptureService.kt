@@ -1,4 +1,4 @@
-package dev.sangurasu.capture
+package dev.jappo.capture
 
 import android.app.*
 import android.content.Intent
@@ -12,12 +12,12 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.view.Display
-import dev.sangurasu.MainActivity
-import dev.sangurasu.SangurasuApplication
-import dev.sangurasu.domain.StabilityGate
+import dev.jappo.MainActivity
+import dev.jappo.JappoApplication
+import dev.jappo.domain.StabilityGate
 
 class CaptureService : Service() {
-    private val state get() = (application as SangurasuApplication).state
+    private val state get() = (application as JappoApplication).state
     private val handler = Handler(Looper.getMainLooper())
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -40,7 +40,7 @@ class CaptureService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("capture", "Screen capture", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, CaptureService::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(1, Notification.Builder(this, "capture").setContentTitle("Sangurasu capture active").setContentText("Tap to consult; stop when finished.").setSmallIcon(android.R.drawable.ic_menu_camera).setContentIntent(open).addAction(Notification.Action.Builder(null, "Stop", stop).build()).setOngoing(true).build())
+        startForeground(1, Notification.Builder(this, "capture").setContentTitle("Jappo capture active").setContentText("Tap to consult; stop when finished.").setSmallIcon(android.R.drawable.ic_menu_camera).setContentIntent(open).addAction(Notification.Action.Builder(null, "Stop", stop).build()).setOngoing(true).build())
         state.captureAction = { requestFrame(false) }
         state.stopAction = { stopSelf() }
         state.overlayAction = { overlays.show(it); handler.removeCallbacks(expireOverlays); handler.postDelayed(expireOverlays, 3500) }
@@ -56,7 +56,7 @@ class CaptureService : Service() {
             projection!!.registerCallback(callback, handler)
             configureReader()
             state.capturing = true
-            state.status = "Capture active. Move Sangurasu to the lower display and Eden to the upper display."
+            state.status = "Capture active. Move Jappo to the lower display and Eden to the upper display."
         } catch (error: Exception) { state.status = "Capture failed: ${error.message}"; stopSelf() }
         return START_NOT_STICKY
     }
@@ -71,7 +71,7 @@ class CaptureService : Service() {
             setOnImageAvailableListener({ source -> consume(source) }, handler)
         }
         if (virtualDisplay == null) {
-            virtualDisplay = projection!!.createVirtualDisplay("Sangurasu", width, height, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
+            virtualDisplay = projection!!.createVirtualDisplay("Jappo", width, height, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
         } else { virtualDisplay!!.resize(width, height, metrics.densityDpi); virtualDisplay!!.surface = reader!!.surface }
         gate = StabilityGate()
     }

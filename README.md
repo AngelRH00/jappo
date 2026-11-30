@@ -1,4 +1,4 @@
-# Sangurasu
+# Jappo
 
 Android Japanese reading companion for AYN Thor (Android 13), initially targeting Eden 0.2.1. This is an **experimental alpha**, not a verified device compatibility claim.
 
@@ -19,7 +19,7 @@ The generated dictionary is not committed. `dictionary-provenance.json` records 
 1. Open Settings and review detected display IDs. Move the reader to the lower display using the provided buttons or Thor launcher.
 2. Grant overlay access if upper-screen selection is desired.
 3. Start capture and accept Android's system dialog. Android 13 captures the default display; verify it is the upper display.
-4. Run Eden on the upper screen. Return input focus to Sangurasu without stopping capture.
+4. Run Eden on the upper screen. Return input focus to Jappo without stopping capture.
 5. Use Capture / R1, or import a screenshot using Open image to test OCR independently.
 6. Select a text block. Dictionary and readings are available offline immediately.
 7. Download the selected translation models explicitly from Settings. First-time models require a network connection; subsequent translation is local.

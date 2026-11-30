@@ -1,13 +1,13 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
-    namespace = "dev.sangurasu"
+    namespace = "dev.jappo"
     compileSdk = 35
-    defaultConfig { applicationId = "dev.sangurasu"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0-alpha" }
+    defaultConfig { applicationId = "dev.jappo"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0-alpha" }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.15" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
+    packaging { resources.merges += "META-INF/CONTRIBUTORS.md"; resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

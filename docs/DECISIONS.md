@@ -9,3 +9,5 @@
 - Git local, no remote/public publication without owner choice.
 - Upper overlay only for a matching default-display capture; fixed short expiry until scene tracking is validated.
 - First release explicitly alpha: arbitrary ROI, configurable input and richer OCR preprocessing remain follow-ups.
+- Overlay gravity uses physical LEFT intentionally, irrespective of UI locale: OCR boxes are physical screenshot coordinates. Only this specific RTL lint warning is suppressed.
+- Controller events use Compose preview handling with public Activity key fallbacks, not restricted ComponentActivity dispatch APIs.

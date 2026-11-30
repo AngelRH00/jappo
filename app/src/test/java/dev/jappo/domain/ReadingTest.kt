@@ -1,4 +1,4 @@
-package dev.sangurasu.domain
+package dev.jappo.domain
 
 import com.atilika.kuromoji.ipadic.Tokenizer
 import org.junit.Assert.*

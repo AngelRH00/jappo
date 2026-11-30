@@ -1,7 +1,7 @@
-package dev.sangurasu.language
+package dev.jappo.language
 
 import android.content.Context
-import dev.sangurasu.domain.Reading
+import dev.jappo.domain.Reading
 
 interface JapaneseAnalyzer { suspend fun readings(text: String): List<Reading> }
 interface DictionaryProvider {

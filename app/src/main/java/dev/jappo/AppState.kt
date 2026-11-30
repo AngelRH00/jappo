@@ -1,4 +1,4 @@
-package dev.sangurasu
+package dev.jappo
 
 import android.app.Application
 import android.graphics.Bitmap
@@ -6,8 +6,8 @@ import androidx.compose.runtime.*
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
-import dev.sangurasu.domain.*
-import dev.sangurasu.language.LanguageEngine
+import dev.jappo.domain.*
+import dev.jappo.language.LanguageEngine
 import kotlinx.coroutines.*
 import kotlinx.coroutines.tasks.await
 
@@ -16,7 +16,7 @@ class AppState(application: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
     val language = LanguageEngine(application)
-    var status by mutableStateOf("Start capture, then switch to Eden. R1 captures when Sangurasu has focus.")
+    var status by mutableStateOf("Start capture, then switch to Eden. R1 captures when Jappo has focus.")
     var capturing by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var auto by mutableStateOf(false)
@@ -120,4 +120,4 @@ class AppState(application: Application) {
     fun deleteModels() { scope.launch { try { language.deleteModels(); status = "Translation models removed." } catch (error: Exception) { status = "Could not remove models: ${error.message}" } } }
 }
 
-class SangurasuApplication : Application() { val state by lazy { AppState(this) } }
+class JappoApplication : Application() { val state by lazy { AppState(this) } }

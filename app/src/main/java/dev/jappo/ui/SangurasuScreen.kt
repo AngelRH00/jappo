@@ -1,7 +1,12 @@
-package dev.sangurasu.ui
+package dev.jappo.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -13,12 +18,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import dev.sangurasu.AppState
+import dev.jappo.AppState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SangurasuScreen(state: AppState, onStart: () -> Unit, onOverlay: () -> Unit, onImport: () -> Unit,
+fun JappoScreen(state: AppState, onControllerKey: (KeyEvent) -> Boolean, onStart: () -> Unit, onOverlay: () -> Unit, onImport: () -> Unit,
     diagnostics: String, displays: List<Pair<Int, String>>, onMove: (Int) -> Unit) {
     var settings by remember { mutableStateOf(false) }
     var downloadPrompt by remember { mutableStateOf(false) }
@@ -26,6 +31,8 @@ fun SangurasuScreen(state: AppState, onStart: () -> Unit, onOverlay: () -> Unit,
     var edit by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val scroll = rememberScrollState()
+    val rootFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { rootFocus.requestFocus() }
     val scope = rememberCoroutineScope()
     DisposableEffect(state, scroll) {
         state.scrollAction = { delta -> scope.launch { scroll.animateScrollTo((scroll.value + delta * 160).coerceIn(0, scroll.maxValue)) } }
@@ -33,10 +40,10 @@ fun SangurasuScreen(state: AppState, onStart: () -> Unit, onOverlay: () -> Unit,
     }
     BackHandler(settings || state.detail) { if (settings) settings = false else state.back() }
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF81D5C6))) {
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize().onPreviewKeyEvent { onControllerKey(it.nativeKeyEvent) }.focusRequester(rootFocus).focusable()) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Sangurasu", style = MaterialTheme.typography.headlineSmall)
+                    Text("Jappo", style = MaterialTheme.typography.headlineSmall)
                     TextButton(onClick = { settings = !settings }) { Text(if (settings) "Reader" else "Settings") }
                 }
                 Text(state.status, style = MaterialTheme.typography.bodySmall)
@@ -60,7 +67,7 @@ fun SangurasuScreen(state: AppState, onStart: () -> Unit, onOverlay: () -> Unit,
                         Text("Highlights target the default display. Physical alignment and touch behavior must be tested on Thor. Imported images are for OCR testing.")
                         Text(diagnostics)
                         displays.forEach { (id, name) -> OutlinedButton(onClick = { onMove(id) }) { Text("Move reader to $id · $name") } }
-                        Text("Pausing Eden: manual only in this alpha. Sangurasu does not block inputs to the game.")
+                        Text("Pausing Eden: manual only in this alpha. Jappo does not block inputs to the game.")
                         Text(state.inputStatus)
                         Text("Offline translation", style = MaterialTheme.typography.titleLarge)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -74,7 +81,7 @@ fun SangurasuScreen(state: AppState, onStart: () -> Unit, onOverlay: () -> Unit,
                         OutlinedButton(onClick = { deletePrompt = true }, enabled = !state.downloading) { Text("Remove translation models") }
                         Text("OCR and English dictionary are included. Translation models are optional; Google estimates about 30 MB per language model. Actual storage can differ. Non-English pairs translate through English.")
                         Text("Sources & privacy", style = MaterialTheme.typography.titleLarge)
-                        Text("JMdict and KANJIDIC2 © EDRDG / Jim Breen · CC BY-SA 4.0. Dictionary senses are not context-ranked. Readings may be ambiguous.\nhttps://www.edrdg.org/edrdg/licence.html\nhttps://creativecommons.org/licenses/by-sa/4.0/\n\nKuromoji: Apache 2.0; IPADIC has its own notices, included in the application assets.\n\nML Kit processes your images and text locally, but may send usage/performance metrics and contact Google for updates.\nhttps://developers.google.com/ml-kit/terms\n\nNo screenshots or text are uploaded by Sangurasu. Captures are kept in memory, not saved as history. Translation attribution: Google.")
+                        Text("JMdict and KANJIDIC2 © EDRDG / Jim Breen · CC BY-SA 4.0. Dictionary senses are not context-ranked. Readings may be ambiguous.\nhttps://www.edrdg.org/edrdg/licence.html\nhttps://creativecommons.org/licenses/by-sa/4.0/\n\nKuromoji: Apache 2.0; IPADIC has its own notices, included in the application assets.\n\nML Kit processes your images and text locally, but may send usage/performance metrics and contact Google for updates.\nhttps://developers.google.com/ml-kit/terms\n\nNo screenshots or text are uploaded by Jappo. Captures are kept in memory, not saved as history. Translation attribution: Google.")
                     } else if (state.detail) {
                         if (edit) {
                             OutlinedTextField(value = state.text, onValueChange = { state.text = it }, label = { Text("Correct original text") }, modifier = Modifier.fillMaxWidth())

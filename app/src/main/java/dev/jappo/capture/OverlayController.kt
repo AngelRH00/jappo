@@ -1,4 +1,4 @@
-package dev.sangurasu.capture
+package dev.jappo.capture
 
 import android.content.Context
 import android.graphics.Color
@@ -9,7 +9,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
-import dev.sangurasu.domain.Scan
+import dev.jappo.domain.Scan
 
 class OverlayController(context: Context, private val onSelect: (Int) -> Unit) {
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -22,6 +22,7 @@ class OverlayController(context: Context, private val onSelect: (Int) -> Unit) {
         views.forEach { runCatching { manager.removeView(it) } }
         views.clear()
     }
+    @android.annotation.SuppressLint("RtlHardcoded")
     fun show(scan: Scan?) {
         clear()
         if (scan == null || !Settings.canDrawOverlays(sourceContext)) return
@@ -32,7 +33,7 @@ class OverlayController(context: Context, private val onSelect: (Int) -> Unit) {
         scan.regions.take(30).forEachIndexed { index, region ->
             val box = region.box
             val view = TextView(windowContext).apply {
-                text = "${index + 1}"; setTextColor(Color.CYAN); textSize = 11f
+                text = windowContext.getString(dev.jappo.R.string.region_number, index + 1); setTextColor(Color.CYAN); textSize = 11f
                 background = GradientDrawable().apply { setColor(0x0822DDCC); setStroke(2, Color.CYAN); cornerRadius = 4f }
                 contentDescription = region.text
                 setOnClickListener { onSelect(index) }

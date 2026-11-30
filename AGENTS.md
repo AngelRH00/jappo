@@ -1,6 +1,6 @@
-# Sangurasu project conventions
+# Jappo project conventions
 
-- Canonical project and Git root: `F:\NASCODEX\sangurasu`, accessed from this Linux host through `/mnt/nascodex/sangurasu` (NASCODEX share).
+- Canonical project and Git root: `\\array\NAS_ANGEL\Proyectos\Jappo`, accessed locally at `/mnt/raid5/Proyectos/Jappo`. The old Windows checkout has been relocated here.
 - Work in this checkout. Do not create a second independent repository in the assistant workspace.
 - Target validation device: AYN Thor, Android 13; initial emulator: Eden 0.2.1.
 - Keep capture, screen overlays, language analysis, dictionary data, translation and UI responsibilities separate.

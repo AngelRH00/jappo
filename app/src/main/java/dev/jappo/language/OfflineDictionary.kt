@@ -1,4 +1,4 @@
-package dev.sangurasu.language
+package dev.jappo.language
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -9,7 +9,7 @@ import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
-import dev.sangurasu.domain.Reading
+import dev.jappo.domain.Reading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
