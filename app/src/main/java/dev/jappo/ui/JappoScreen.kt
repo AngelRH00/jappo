@@ -34,6 +34,8 @@ fun JappoScreen(
     onMove: (Int) -> Unit,
 ) {
     var settings by remember { mutableStateOf(false) }
+    var actionsExpanded by remember { mutableStateOf(false) }
+    var statusExpanded by remember { mutableStateOf(false) }
     var downloadPrompt by remember { mutableStateOf(false) }
     var deletePrompt by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
@@ -42,6 +44,7 @@ fun JappoScreen(
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { rootFocus.requestFocus() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(state.detail, state.selected, state.tab, settings) { scroll.scrollTo(0) }
     DisposableEffect(state, scroll) {
         val action: (Int) -> Unit = { delta ->
             scope.launch {
@@ -63,33 +66,75 @@ fun JappoScreen(
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Jappo", style = MaterialTheme.typography.headlineSmall)
-                    TextButton(onClick = { settings = !settings }) {
-                        Text(if (settings) "Reader" else "Settings")
+                if (state.detail && !settings && !edit) {
+                    Box(Modifier.fillMaxWidth().weight(0.35f, fill = false)) {
+                        SelectableSentence(state)
                     }
+                    InformationTabs(state)
                 }
-                Text(state.status, style = MaterialTheme.typography.bodySmall)
-                if (state.busy || state.downloading)
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!state.capturing) Button(onClick = onStart) { Text("Start capture") }
-                    else {
-                        Button(onClick = { state.capture() }, enabled = !state.busy) {
-                            Text("Capture · R1")
-                        }
-                        TextButton(onClick = { state.stopAction?.invoke() }) { Text("Stop") }
-                    }
-                    TextButton(onClick = onImport, enabled = !state.busy) { Text("Open image") }
-                    if (state.detail) TextButton(onClick = { state.back() }) { Text("Back · B") }
-                }
-                if (state.pending != null)
-                    Button(onClick = { state.acceptPending() }) { Text("Show new capture") }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (!state.detail || settings || actionsExpanded) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            if (settings)
+                                Text("Jappo", style = MaterialTheme.typography.headlineSmall)
+                            TextButton(onClick = { settings = !settings }) {
+                                Text(if (settings) "Reader" else "Settings")
+                            }
+                        }
+                        if (state.status.isNotBlank())
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(
+                                    state.status,
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = if (statusExpanded) Int.MAX_VALUE else 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                                TextButton(onClick = { statusExpanded = !statusExpanded }) {
+                                    Text("Details")
+                                }
+                                TextButton(onClick = { state.status = "" }) { Text("Dismiss") }
+                            }
+                        if (state.busy || state.downloading)
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!state.capturing)
+                                Button(onClick = onStart) { Text("Start capture") }
+                            else {
+                                Button(onClick = { state.capture() }, enabled = !state.busy) {
+                                    Text("Capture · R1")
+                                }
+                                TextButton(onClick = { state.stopAction?.invoke() }) {
+                                    Text("Stop")
+                                }
+                            }
+                            TextButton(onClick = onImport, enabled = !state.busy) {
+                                Text("Open image")
+                            }
+                            if (state.capturing)
+                                TextButton(onClick = { state.toggleHighlights() }) {
+                                    Text(
+                                        if (state.highlights) "Hide highlights · L1"
+                                        else "Show highlights · L1"
+                                    )
+                                }
+                            if (state.detail)
+                                TextButton(onClick = { state.back() }) { Text("Back · B") }
+                        }
+                        if (state.pending != null)
+                            Button(onClick = { state.acceptPending() }) { Text("Show new capture") }
+                    }
                     if (settings) {
+                        SettingToggle("Hide Android navigation", state.immersive) {
+                            state.immersive = it
+                            state.saveSettings()
+                        }
                         Text("Capture & displays", style = MaterialTheme.typography.titleLarge)
                         SettingToggle("Automatic · pauses while consulting", state.auto) {
                             state.setAutomatic(it)
@@ -103,6 +148,7 @@ fun JappoScreen(
                             "Highlights target the default display. Physical alignment and touch behavior must be tested on Thor. Imported images are for OCR testing."
                         )
                         Text(diagnostics)
+                        Text(state.overlayDiagnostics)
                         displays.forEach { (id, name) ->
                             OutlinedButton(onClick = { onMove(id) }) {
                                 Text("Move reader to $id · $name")
@@ -181,9 +227,6 @@ fun JappoScreen(
                                 Text("Apply correction")
                             }
                         } else {
-                            SelectionContainer {
-                                Text(state.text, style = MaterialTheme.typography.titleLarge)
-                            }
                             Row {
                                 TextButton(
                                     onClick = { clipboard.setText(AnnotatedString(state.text)) }
@@ -191,28 +234,6 @@ fun JappoScreen(
                                     Text("Copy")
                                 }
                                 TextButton(onClick = { edit = true }) { Text("Correct OCR") }
-                            }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            state.readings.forEachIndexed { index, reading ->
-                                FilterChip(
-                                    selected = state.wordIndex == index,
-                                    onClick = {
-                                        state.wordIndex = index
-                                        state.lookupWord()
-                                        state.tab = 1
-                                    },
-                                    label = { Text("${reading.surface} · ${reading.kana}") },
-                                )
-                            }
-                        }
-                        TabRow(selectedTabIndex = state.tab) {
-                            listOf("Translation", "Word", "Kanji").forEachIndexed { index, name ->
-                                Tab(
-                                    selected = state.tab == index,
-                                    onClick = { state.tab = index },
-                                    text = { Text(name) },
-                                )
                             }
                         }
                         SelectionContainer {
@@ -231,6 +252,9 @@ fun JappoScreen(
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
                             )
+                        }
+                        TextButton(onClick = { actionsExpanded = !actionsExpanded }) {
+                            Text(if (actionsExpanded) "Hide actions" else "Actions / Settings")
                         }
                     } else {
                         val regions = state.scan?.regions.orEmpty()
@@ -318,4 +342,80 @@ private fun SettingToggle(label: String, value: Boolean, onChange: (Boolean) -> 
         Text(label, Modifier.weight(1f).padding(top = 12.dp))
         Switch(checked = value, onCheckedChange = onChange)
     }
+}
+
+@Composable
+private fun InformationTabs(state: AppState) {
+    TabRow(selectedTabIndex = state.tab) {
+        listOf("Translation", "Word", "Kanji").forEachIndexed { index, name ->
+            Tab(
+                selected = state.tab == index,
+                onClick = { state.tab = index },
+                text = { Text(name) },
+            )
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun SelectableSentence(state: AppState) {
+    val ranges =
+        remember(state.text, state.readings) {
+            dev.jappo.domain.wordRanges(state.text, state.readings.map { it.surface })
+        }
+    val scroll = rememberScrollState()
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val selectedRange = ranges.firstOrNull { it.index == state.wordIndex }
+    val highlight = MaterialTheme.colorScheme.primaryContainer
+    val foreground = MaterialTheme.colorScheme.onPrimaryContainer
+    val annotated =
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(state.text)
+            ranges.forEach { range ->
+                addStyle(
+                    androidx.compose.ui.text.SpanStyle(
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                    ),
+                    range.start,
+                    range.end,
+                )
+                if (range.index == state.wordIndex)
+                    addStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            background = highlight,
+                            color = foreground,
+                        ),
+                        range.start,
+                        range.end,
+                    )
+            }
+        }
+    LaunchedEffect(selectedRange, layout) {
+        val result = layout ?: return@LaunchedEffect
+        val range = selectedRange ?: return@LaunchedEffect
+        if (range.start < result.layoutInput.text.length) {
+            val rect = result.getBoundingBox(range.start)
+            if (rect.top < scroll.value || rect.bottom > scroll.value + scroll.viewportSize)
+                scroll.animateScrollTo(
+                    (rect.top.toInt() - scroll.viewportSize / 3).coerceIn(0, scroll.maxValue)
+                )
+        }
+    }
+    androidx.compose.foundation.text.ClickableText(
+        text = annotated,
+        modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = 6.dp),
+        style =
+            MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        onTextLayout = { layout = it },
+        onClick = { offset ->
+            ranges
+                .firstOrNull { offset >= it.start && offset < it.end }
+                ?.let {
+                    state.wordIndex = it.index
+                    state.lookupWord()
+                    state.tab = 1
+                }
+        },
+    )
 }

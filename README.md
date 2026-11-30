@@ -4,7 +4,7 @@ Android Japanese reading companion for AYN Thor (Android 13), initially targetin
 
 ## Current alpha
 
-Build-verified APK (not device-validated): `dist/jappo-0.1.1-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Git remains local until a remote is connected and a push is verified.
+Build-verified APK (not device-validated): `dist/jappo-0.1.2-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Private remote: https://github.com/AngelRH00/jappo.
 
 ## Build
 
@@ -35,7 +35,7 @@ The generated dictionary is not committed. `dictionary-provenance.json` records 
 - A: open selection / word information. B: back.
 - R1: capture when this app receives the event.
 - Right stick horizontal: tabs. Vertical: scroll.
-- L1: cycle information tabs.
+- L1: toggle upper-screen highlights (when Jappo receives input).
 
 Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verified on Thor. Rebinding is a follow-up; this alpha has fixed A/B bindings.
 
@@ -44,7 +44,7 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 - MediaProjection foreground service with explicit permission and stop control.
 - Bundled ML Kit Japanese OCR; full screen or lower-half region.
 - Separate display launch controls and display diagnostics.
-- Experimental default-display touch overlays with short expiry to reduce stale highlights.
+- Experimental default-display per-line touch overlays, persistent until replaced, hidden or capture stops.
 - Screenshot import without overlay placement.
 - Original text copy/edit, correction re-analysis, Kuromoji word readings/lemmas.
 - Offline JMdict English definitions and KANJIDIC2 lookups.
@@ -59,13 +59,13 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 - No real game pause, input interception/blocking, global controller hook, accessibility service or root.
 - Region selection is currently full screen / lower half, not arbitrary dragged rectangles.
 - No manual preprocessing controls, perspective correction, OCR engine comparison, or accuracy benchmark against the six supplied reference images.
-- Automatic mode uses a low-resolution RGB signature; animated backgrounds and small text changes still require tuning. It pauses during consultation, when the reader is hidden/screen off, and at severe reported thermal pressure. Highlights expire after 3.5 seconds; recapture to reselect above or use the list below.
+- Automatic mode uses a low-resolution RGB signature; animated backgrounds and small text changes still require tuning. It pauses during consultation, when the reader is hidden/screen off, and at severe reported thermal pressure. Highlights describe the last capture and may become stale when the game changes; use R1 to refresh or L1 to hide.
 - No configurable button bindings or per-game profiles yet.
 - No saved capture/history, Discord, AI, or Anki integration.
 - No guarantee that a kanji's individual reading can be inferred from the word reading.
 - Definitions are dictionary senses, not frequency-ranked contextual explanations. Names and segmentation can be wrong.
 - Translation model sizes shown by the UI are estimates, not exact SDK download measurements.
-- No release signing/publishing or remote Git repository configured.
+- Alphas are debug-signed and distributed as private GitHub prereleases; production signing is not configured.
 
 ## Resource diagnostics
 
@@ -84,3 +84,15 @@ Images/text are processed locally by ML Kit. ML Kit may contact Google for updat
 Translation: Google. JMdict and KANJIDIC2 © EDRDG / Jim Breen, CC BY-SA 4.0. The generated dictionary is a derived database under that license, separate from application code. Sources: https://www.edrdg.org/edrdg/licence.html. Kuromoji Apache 2.0 and IPADIC notices are included in `app/src/main/assets/licenses/`.
 
 No source-code publication license has yet been chosen by the owner. Do not assume permission to publish the project publicly.
+
+## 0.1.2-alpha feedback changes
+
+- Optional immersive Android navigation (Settings); swipe an edge to reveal controls temporarily.
+- Original sentence displayed once with inline word selection, highlighted selection and independent scrolling. Long originals have bounded height and follow controller selection.
+- Translation/Word/Kanji tabs remain visible; secondary actions live in the scrolling Actions / Settings section. App title appears only in settings.
+- Dismissible, expandable status messages. Dynamic display list excludes our own capture virtual display and destinations Android rejects.
+- Persistent per-line overlays selecting their parent OCR block. L1 toggles visibility; right stick continues switching tabs.
+- Overlay windows explicitly opt out of inset fitting and screen-edge repositioning. Geometry diagnostics include requested and actual first-window position/size. Dimension changes reject stale overlays.
+- No new global controller interception, continuous OCR, root or game pause.
+
+Physical alignment and immersive/touch behavior remain UNVERIFIED until retested on Thor. The supplied photo established a mismatch, not its exact cause. This release removes window fitting as a possible cause and provides diagnostics for remaining firmware behavior.

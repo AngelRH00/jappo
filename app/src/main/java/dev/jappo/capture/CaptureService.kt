@@ -45,7 +45,12 @@ class CaptureService : Service() {
                 stopSelf()
             }
         }
-    private val expireOverlays = Runnable { overlays.clear() }
+    private var overlayScan: dev.jappo.domain.Scan? = null
+
+    private fun restoreOverlays() {
+        if (!stopped && !requestActive) overlays.show(if (state.highlights) overlayScan else null)
+    }
+
     private val attachSurface = Runnable {
         val request = scheduled
         val source = reader
@@ -97,7 +102,11 @@ class CaptureService : Service() {
         worker.start()
         frames = Handler(worker.looper)
         val readerState = state
-        overlays = OverlayController(this) { readerState.select(it) }
+        overlays =
+            OverlayController(this, { readerState.overlayDiagnostics = it }) {
+                readerState.select(it)
+            }
+        state.highlightAction = { restoreOverlays() }
         startCaptureNotification()
         state.automaticAction = {
             main.removeCallbacks(autoTick)
@@ -108,9 +117,8 @@ class CaptureService : Service() {
         state.captureAction = { requestFrame(automatic = false) }
         state.stopAction = { stopSelf() }
         state.overlayAction = { scan ->
-            overlays.show(scan)
-            main.removeCallbacks(expireOverlays)
-            if (scan != null) main.postDelayed(expireOverlays, 3500)
+            overlayScan = scan
+            restoreOverlays()
         }
     }
 
@@ -162,6 +170,7 @@ class CaptureService : Service() {
                     .getMediaProjection(Activity.RESULT_OK, permission)
             projection!!.registerCallback(projectionCallback, main)
             configureReader()
+            state.captureDisplayId = virtualDisplay?.display?.displayId ?: -1
             state.capturing = true
             state.status = "Capture ready. R1 captures when Jappo has focus."
             main.removeCallbacks(autoTick)
@@ -250,7 +259,7 @@ class CaptureService : Service() {
                     } else {
                         requestActive = false
                         main.removeCallbacks(frameTimeout)
-                        if (delivered != null) state.process(delivered)
+                        if (delivered != null) state.process(delivered) else restoreOverlays()
                     }
                 }
             )
@@ -279,6 +288,7 @@ class CaptureService : Service() {
     private fun failRequest(message: String) {
         invalidateRequest()
         state.status = message
+        restoreOverlays()
     }
 
     private fun thermalStatus(power: PowerManager): Int =
@@ -286,6 +296,7 @@ class CaptureService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        overlayScan = null
         overlays.clear()
         if (projection != null) {
             try {
@@ -306,8 +317,10 @@ class CaptureService : Service() {
     override fun onDestroy() {
         stopped = true
         main.removeCallbacks(autoTick)
-        main.removeCallbacks(expireOverlays)
+        state.highlightAction = null
+        overlayScan = null
         invalidateRequest()
+        state.captureDisplayId = -1
         state.capturing = false
         state.auto = false
         state.automaticAction = null

@@ -41,6 +41,16 @@ class OcrEngine {
                                     box.right.toFloat(),
                                     (box.bottom + top).toFloat(),
                                 ),
+                                block.lines.mapNotNull { line ->
+                                    line.boundingBox?.let { bounds ->
+                                        Box(
+                                            bounds.left.toFloat(),
+                                            (bounds.top + top).toFloat(),
+                                            bounds.right.toFloat(),
+                                            (bounds.bottom + top).toFloat(),
+                                        )
+                                    }
+                                },
                             )
                         }
                     }

@@ -63,3 +63,12 @@ Do not mark thermal safety or leak freedom verified until these device observati
 
 - `jappo-0.1.1-alpha.apk`: `34875085f4d79e6e64409c4811e53fa005201a3c41bbc23148c6b5c9df006d40`
 - `jappo-0.1.1-alpha-leakcheck.apk`: `daa235814ee070f55a4317f57badba62d58e278f8e00ced4fab6ee5340f60127`
+
+## 0.1.2-alpha host validation
+
+- Normal APK build successful; 20 JVM tests + 4 dictionary tests passed.
+- Lint: 0 errors, 4 warnings.
+- APK signature verified and certificate matches 0.1.1-alpha; installation can update in place.
+- ZIP integrity verified.
+- Persistent overlays retain only scan metadata, not image buffers. Hidden during frame acquisition; unchanged automatic samples restore the last scan.
+- Physical overlay alignment, touch, immersive layout and thermal behavior remain unverified. No device profiler run was performed.

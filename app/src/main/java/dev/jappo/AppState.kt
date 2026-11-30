@@ -22,6 +22,17 @@ class AppState(application: Application) {
     var status by
         mutableStateOf("Start capture, then switch to Eden. R1 captures when Jappo has focus.")
     var capturing by mutableStateOf(false)
+    var captureDisplayId by mutableIntStateOf(-1)
+    var immersive by mutableStateOf(prefs.getBoolean("immersive", false))
+    var highlights by mutableStateOf(true)
+    var overlayDiagnostics by mutableStateOf("No overlay geometry yet")
+    var highlightAction: (() -> Unit)? = null
+
+    fun toggleHighlights() {
+        highlights = !highlights
+        highlightAction?.invoke()
+    }
+
     var busy by mutableStateOf(false)
     var auto by mutableStateOf(false)
     var lowerRegion by mutableStateOf(prefs.getBoolean("lowerRegion", false))
@@ -53,6 +64,7 @@ class AppState(application: Application) {
     fun saveSettings() {
         prefs
             .edit()
+            .putBoolean("immersive", immersive)
             .putBoolean("lowerRegion", lowerRegion)
             .putString("target", target)
             .putBoolean("wifi", wifiOnly)

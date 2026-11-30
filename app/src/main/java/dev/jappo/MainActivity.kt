@@ -88,8 +88,41 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33)
             notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        val displays = getSystemService(DisplayManager::class.java).displays.toList()
+        val displayManager = getSystemService(DisplayManager::class.java)
+        val displays = androidx.compose.runtime.mutableStateOf(displayManager.displays.toList())
+        val listener =
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(id: Int) {
+                    displays.value = displayManager.displays.toList()
+                }
+
+                override fun onDisplayRemoved(id: Int) {
+                    displays.value = displayManager.displays.toList()
+                }
+
+                override fun onDisplayChanged(id: Int) {
+                    displays.value = displayManager.displays.toList()
+                }
+            }
+        displayManager.registerDisplayListener(listener, android.os.Handler(mainLooper))
+        lifecycle.addObserver(
+            object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                    displayManager.unregisterDisplayListener(listener)
+                }
+            }
+        )
         setContent {
+            androidx.compose.runtime.LaunchedEffect(state.immersive) {
+                val controller =
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat
+                        .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (state.immersive)
+                    controller.hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                else controller.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            }
             JappoScreen(
                 state,
                 onControllerKey = { handleControllerKey(it) },
@@ -109,10 +142,23 @@ class MainActivity : ComponentActivity() {
                 },
                 onImport = { imagePicker.launch("image/*") },
                 diagnostics =
-                    displays.joinToString("\n") {
+                    displays.value.joinToString("\n") {
                         "Display ${it.displayId}: ${it.name} (${it.mode.physicalWidth} × ${it.mode.physicalHeight})"
                     },
-                displays = displays.map { it.displayId to it.name },
+                displays =
+                    displays.value
+                        .filter {
+                            it.isValid &&
+                                it.displayId != state.captureDisplayId &&
+                                (android.os.Build.VERSION.SDK_INT < 29 ||
+                                    getSystemService(android.app.ActivityManager::class.java)
+                                        .isActivityStartAllowedOnDisplay(
+                                            this,
+                                            it.displayId,
+                                            Intent(this, MainActivity::class.java),
+                                        ))
+                        }
+                        .map { it.displayId to it.name },
                 onMove = { id ->
                     try {
                         val options = ActivityOptions.makeBasic().setLaunchDisplayId(id)
@@ -181,7 +227,7 @@ class MainActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_BUTTON_A ->
                     if (!state.detail) state.select(state.selected) else state.tab = 1
                 KeyEvent.KEYCODE_BUTTON_B -> state.back()
-                KeyEvent.KEYCODE_BUTTON_L1 -> state.tab = wrapIndex(state.tab, 1, 3)
+                KeyEvent.KEYCODE_BUTTON_L1 -> if (event.repeatCount == 0) state.toggleHighlights()
             }
         }
         return true

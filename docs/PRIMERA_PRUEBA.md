@@ -8,8 +8,8 @@ Objetivo: Android 13, Eden 0.2.1. No está verificada aún la compatibilidad fí
 4. En **Settings**, revisa los identificadores de las pantallas. Mueve el lector abajo con **Move reader** o con el lanzador de la Thor. No presupongas que el ID 1 es necesariamente la inferior.
 5. Autoriza los resaltados mediante **Allow upper-screen highlights**. Inicia **Start capture** y acepta el diálogo de Android.
 6. Pon Eden y el juego arriba. Con Jappo recibiendo el mando, pulsa **Capture / R1**. Comprueba que se reconoce el juego, no el lector ni una imagen negra.
-7. Los resaltados táctiles son experimentales y caducan a los 3,5 segundos. Si desaparecen, vuelve a capturar o selecciona el bloque en la lista inferior.
-8. Cruceta/joystick izquierdo seleccionan; A abre y B vuelve. Joystick derecho cambia pestañas y desplaza la ficha. L1 también cambia pestañas. La asignación de ejes requiere prueba real.
+7. Los resaltados son persistentes y representan la última captura. L1 los muestra/oculta. Tocarlos selecciona su bloque abajo. Vuelve a capturar si cambia la escena.
+8. Cruceta/joystick izquierdo seleccionan; A abre y B vuelve. Joystick derecho cambia pestañas y desplaza la ficha. L1 muestra/oculta resaltados. La asignación de ejes requiere prueba real.
 9. Activa **Automatic** solo después de comprobar la captura manual. **Recognize lower half only** ayuda con diálogos en la parte inferior.
 10. Detén la captura con **Stop** o desde la notificación al acabar.
 
@@ -19,8 +19,22 @@ Esta alfa no pausa Eden, no bloquea sus inputs, no ofrece atajos globales y no g
 
 ## Auditoría de recursos (0.1.1)
 
-Usa `jappo-0.1.1-alpha.apk` para uso normal y temperatura/batería. La variante `jappo-0.1.1-alpha-leakcheck.apk` aparece como **Jappo Leak Check** y sirve para investigar objetos retenidos; sus volcados de memoria consumen recursos adicionales. No uses esa variante para comparar autonomía.
+Usa `jappo-0.1.2-alpha.apk` para uso normal y temperatura/batería. La variante `jappo-0.1.1-alpha-leakcheck.apk` aparece como **Jappo Leak Check** y sirve para investigar objetos retenidos; sus volcados de memoria consumen recursos adicionales. No uses esa variante para comparar autonomía.
 
 El modo automático ahora pausa cuando consultas una frase, cuando el lector no está visible o la pantalla está apagada. Si Android informa de presión térmica, reduce la frecuencia o pausa. Esto no garantiza temperaturas seguras: sigue pendiente medirlo con Eden en la Thor.
 
 El protocolo detallado está en `RESOURCE_AUDIT.md`. No compartas volcados completos de memoria en este canal; pueden contener texto reconocido.
+
+## Prueba de cambios 0.1.2
+
+1. Instala sobre la anterior sin borrar datos.
+2. En Settings activa Hide Android navigation: verifica espacio recuperado y gesto de borde para recuperar navegación.
+3. Abre una frase: toca una palabra en el original; prueba cruceta/izquierdo y las tres pestañas. El original debe seguir visible mientras desplazas la ficha.
+4. Abajo, Actions / Settings abre los controles secundarios. El nombre Jappo solo aparece en configuración.
+5. Captura en Eden: comprueba rectángulos por línea y selección táctil del bloque. Espera más de 3,5 segundos: deben seguir.
+6. L1 oculta y muestra, sin cambiar pestaña. Repite captura y comprueba que los rectángulos no entran en el OCR.
+7. Si la alineación falla, envía foto de ambas pantallas y Settings → Capture & displays, incluyendo Capture / display / requested / actual.
+8. En pantallas no debe aparecer la pantalla virtual de captura propia. Los errores se pueden ampliar con Details y cerrar con Dismiss.
+9. Stop debe eliminar todos los resaltados. Gira/reabre y vuelve a capturar; no deben reaparecer coordenadas antiguas.
+
+La visibilidad persistente no sigue el movimiento del juego. En manual hay que recapturar. Alineación, foco y consumo siguen requiriendo prueba física.
