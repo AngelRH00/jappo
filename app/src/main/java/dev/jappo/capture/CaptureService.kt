@@ -10,7 +10,6 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
-import android.view.Display
 import dev.jappo.JappoApplication
 import dev.jappo.MainActivity
 import dev.jappo.domain.CaptureBudget
@@ -184,10 +183,7 @@ class CaptureService : Service() {
 
     private fun configureReader() {
         invalidateRequest()
-        val display =
-            getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-        val metrics = android.util.DisplayMetrics()
-        @Suppress("DEPRECATION") display.getRealMetrics(metrics)
+        val metrics = captureDisplay(this)
         val previous = reader
         previous?.setOnImageAvailableListener(null, null)
         frames.post {
@@ -195,19 +191,15 @@ class CaptureService : Service() {
             decoder.reset()
         }
         reader =
-            ImageReader.newInstance(
-                    metrics.widthPixels,
-                    metrics.heightPixels,
-                    PixelFormat.RGBA_8888,
-                    2,
-                )
-                .apply { setOnImageAvailableListener({ source -> consume(source) }, frames) }
+            ImageReader.newInstance(metrics.width, metrics.height, PixelFormat.RGBA_8888, 2).apply {
+                setOnImageAvailableListener({ source -> consume(source) }, frames)
+            }
         if (virtualDisplay == null) {
             virtualDisplay =
                 projection!!.createVirtualDisplay(
                     "Jappo",
-                    metrics.widthPixels,
-                    metrics.heightPixels,
+                    metrics.width,
+                    metrics.height,
                     metrics.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     null,
@@ -215,7 +207,7 @@ class CaptureService : Service() {
                     main,
                 )
         } else {
-            virtualDisplay!!.resize(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi)
+            virtualDisplay!!.resize(metrics.width, metrics.height, metrics.densityDpi)
         }
     }
 

@@ -41,14 +41,14 @@ class OverlayController(
     fun show(scan: Scan?) {
         clear()
         if (scan == null || !Settings.canDrawOverlays(sourceContext)) return
-        val size = android.graphics.Point()
-        @Suppress("DEPRECATION") display.getRealSize(size)
-        diagnostics(
-            "Capture ${scan.width} × ${scan.height}; display ${display.displayId}: ${size.x} × ${size.y}"
-        )
+        val geometry = captureDisplay(sourceContext)
+        val size = android.graphics.Point(geometry.width, geometry.height)
+        val geometryInfo =
+            "Target ${geometry.id}, rotation ${geometry.rotation}; physical oriented ${size.x}×${size.y}; target window ${geometry.windowWidth}×${geometry.windowHeight}"
+        diagnostics(geometryInfo)
         if (size.x != scan.width || size.y != scan.height) {
             diagnostics(
-                "Capture/display dimensions changed; capture again. Image ${scan.width} × ${scan.height}, display ${size.x} × ${size.y}"
+                "Capture/display dimensions changed; capture again. Image ${scan.width}×${scan.height}; $geometryInfo"
             )
             return
         }
@@ -105,7 +105,7 @@ class OverlayController(
                                 val location = IntArray(2)
                                 view.getLocationOnScreen(location)
                                 diagnostics(
-                                    "Capture ${scan.width}×${scan.height}; display ${size.x}×${size.y}; first box requested ${params.x},${params.y} ${params.width}×${params.height}; actual ${location[0]},${location[1]} ${view.width}×${view.height}"
+                                    "Capture ${scan.width}×${scan.height}; $geometryInfo; first box requested ${params.x},${params.y} ${params.width}×${params.height}; actual ${location[0]},${location[1]} ${view.width}×${view.height}"
                                 )
                             }
                         }
