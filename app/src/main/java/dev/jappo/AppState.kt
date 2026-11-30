@@ -3,20 +3,24 @@ package dev.jappo
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.runtime.*
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import dev.jappo.capture.OcrEngine
 import dev.jappo.domain.*
 import dev.jappo.language.LanguageEngine
 import kotlinx.coroutines.*
-import kotlinx.coroutines.tasks.await
 
 class AppState(application: Application) {
     private val prefs = application.getSharedPreferences("settings", 0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+    private val ocr = OcrEngine()
+    private var readerCount = 0
+    private var idleRelease: Job? = null
+    val readerVisible: Boolean
+        get() = readerCount > 0
+
+    private var ocrGeneration = 0L
     val language = LanguageEngine(application)
-    var status by mutableStateOf("Start capture, then switch to Eden. R1 captures when Jappo has focus.")
+    var status by
+        mutableStateOf("Start capture, then switch to Eden. R1 captures when Jappo has focus.")
     var capturing by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var auto by mutableStateOf(false)
@@ -37,6 +41,7 @@ class AppState(application: Application) {
     var hideDownloadPrompt by mutableStateOf(prefs.getBoolean("hideDownload", false))
     var downloading by mutableStateOf(false)
     var inputStatus by mutableStateOf("No controller input yet")
+    var automaticAction: (() -> Unit)? = null
     var captureAction: (() -> Unit)? = null
     var stopAction: (() -> Unit)? = null
     var overlayAction: ((Scan?) -> Unit)? = null
@@ -45,79 +50,197 @@ class AppState(application: Application) {
     private var wordJob: Job? = null
     private var sequence = 0L
 
-    fun saveSettings() { prefs.edit().putBoolean("lowerRegion", lowerRegion).putString("target", target).putBoolean("wifi", wifiOnly).putBoolean("hideDownload", hideDownloadPrompt).apply() }
-    fun capture() { captureAction?.invoke() ?: run { status = "Start screen capture first." } }
+    fun saveSettings() {
+        prefs
+            .edit()
+            .putBoolean("lowerRegion", lowerRegion)
+            .putString("target", target)
+            .putBoolean("wifi", wifiOnly)
+            .putBoolean("hideDownload", hideDownloadPrompt)
+            .apply()
+    }
+
+    fun setAutomatic(enabled: Boolean) {
+        auto = enabled
+        automaticAction?.invoke()
+    }
+
+    fun capture() {
+        captureAction?.invoke() ?: run { status = "Start screen capture first." }
+    }
+
     fun process(bitmap: Bitmap, showOverlay: Boolean = true) {
-        if (busy) { bitmap.recycle(); return }
+        if (busy) {
+            bitmap.recycle()
+            return
+        }
         busy = true
+        val generation = ocrGeneration
+        val region = lowerRegion
         scope.launch {
-            var cropped: Bitmap? = null
             try {
-                val top = if (lowerRegion) bitmap.height / 2 else 0
-                val input = if (top > 0) Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bitmap.height - top).also { cropped = it } else bitmap
-                val result = recognizer.process(InputImage.fromBitmap(input, 0)).await()
-                val regions = result.textBlocks.mapNotNull { block ->
-                    block.boundingBox?.let { rect -> TextRegion(block.text, Box(rect.left.toFloat(), (rect.top + top).toFloat(), rect.right.toFloat(), (rect.bottom + top).toFloat())) }
-                }
+                val regions = ocr.recognize(bitmap, region)
+                if (generation != ocrGeneration) return@launch
                 val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
-                if (detail) { pending = next; status = "New capture available; your consultation is frozen."; overlayAction?.invoke(null) }
-                else applyScan(next, showOverlay)
-            } catch (error: Exception) { status = "OCR failed: ${error.message}" }
-            finally { cropped?.recycle(); bitmap.recycle(); busy = false }
+                if (detail) {
+                    pending = next
+                    status = "New capture available; your consultation is frozen."
+                    overlayAction?.invoke(null)
+                } else applyScan(next, showOverlay)
+            } catch (error: Exception) {
+                status = "OCR failed: ${error.message}"
+            } finally {
+                bitmap.recycle()
+                busy = false
+            }
         }
     }
+
     private fun applyScan(value: Scan, showOverlay: Boolean = true) {
-        scan = value; selected = 0; pending = null
+        scan = value
+        selected = 0
+        pending = null
         status = "${value.regions.size} text blocks detected. Select a block to consult."
         overlayAction?.invoke(if (showOverlay) value else null)
     }
-    fun acceptPending() { detail = false; lookupJob?.cancel(); wordJob?.cancel(); pending?.let { applyScan(it, false) } }
+
+    fun acceptPending() {
+        detail = false
+        lookupJob?.cancel()
+        wordJob?.cancel()
+        pending?.let { applyScan(it, false) }
+    }
+
     fun select(index: Int) {
         val region = scan?.regions?.getOrNull(index) ?: return
-        selected = index; detail = true; text = region.text; tab = 0; analyze()
+        selected = index
+        detail = true
+        text = region.text
+        tab = 0
+        analyze()
     }
+
     fun analyze() {
-        lookupJob?.cancel(); wordJob?.cancel()
+        lookupJob?.cancel()
+        wordJob?.cancel()
         val query = text
         val destination = target
-        readings = emptyList(); translated = "Processing…"; definition = ""; kanji = ""
-        lookupJob = scope.launch {
-            try {
-                readings = language.readings(query); wordIndex = 0; lookupWord()
-                translated = if (language.modelsReady(destination)) language.translate(query, destination) else "Download the offline translation model in Settings. Dictionary lookup already works offline."
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { translated = "Analysis unavailable: ${error.message}" }
-        }
+        readings = emptyList()
+        translated = "Processing…"
+        definition = ""
+        kanji = ""
+        lookupJob =
+            scope.launch {
+                try {
+                    readings = language.readings(query)
+                    wordIndex = 0
+                    lookupWord()
+                    translated = language.translate(query, destination)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    translated = "Analysis unavailable: ${error.message}"
+                }
+            }
     }
+
     fun lookupWord() {
         wordJob?.cancel()
         val word = readings.getOrNull(wordIndex) ?: return
-        definition = "Loading…"; kanji = ""
-        wordJob = scope.launch {
-            try { definition = language.definition(word); kanji = language.kanji(word.surface) }
-            catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { definition = "Dictionary unavailable: ${error.message}" }
-        }
+        definition = "Loading…"
+        kanji = ""
+        wordJob =
+            scope.launch {
+                try {
+                    definition = language.definition(word)
+                    kanji = language.kanji(word.surface)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    definition = "Dictionary unavailable: ${error.message}"
+                }
+            }
     }
+
     fun move(delta: Int) {
-        if (detail) { wordIndex = wrapIndex(wordIndex, delta, readings.size); lookupWord() }
-        else selected = wrapIndex(selected, delta, scan?.regions?.size ?: 0)
+        if (detail) {
+            wordIndex = wrapIndex(wordIndex, delta, readings.size)
+            lookupWord()
+        } else selected = wrapIndex(selected, delta, scan?.regions?.size ?: 0)
     }
+
     fun back(): Boolean {
         if (!detail) return false
-        detail = false; lookupJob?.cancel(); wordJob?.cancel()
+        detail = false
+        lookupJob?.cancel()
+        wordJob?.cancel()
         return true
     }
+
     fun download() {
         if (downloading) return
         downloading = true
         scope.launch {
-            try { language.download(target, wifiOnly); status = "Translation models ready for offline use."; if (detail) analyze() }
-            catch (error: Exception) { status = "Download failed: ${error.message}" }
-            finally { downloading = false }
+            try {
+                language.download(target, wifiOnly)
+                status = "Translation models ready for offline use."
+                if (detail) analyze()
+            } catch (error: Exception) {
+                status = "Download failed: ${error.message}"
+            } finally {
+                downloading = false
+            }
         }
     }
-    fun deleteModels() { scope.launch { try { language.deleteModels(); status = "Translation models removed." } catch (error: Exception) { status = "Could not remove models: ${error.message}" } } }
+
+    fun deleteModels() {
+        scope.launch {
+            try {
+                language.deleteModels()
+                status = "Translation models removed."
+            } catch (error: Exception) {
+                status = "Could not remove models: ${error.message}"
+            }
+        }
+    }
+
+    fun readerOpened() {
+        readerCount++
+        idleRelease?.cancel()
+    }
+
+    fun readerClosed() {
+        readerCount = (readerCount - 1).coerceAtLeast(0)
+        if (readerCount == 0) {
+            idleRelease?.cancel()
+            idleRelease =
+                scope.launch {
+                    delay(30_000)
+                    if (readerCount == 0) releaseIdleResources()
+                }
+        }
+    }
+
+    fun releaseIdleResources() {
+        ocrGeneration++
+        if (readerCount == 0) {
+            lookupJob?.cancel()
+            wordJob?.cancel()
+        }
+        scope.launch {
+            try {
+                try {
+                    ocr.release()
+                } finally {
+                    if (readerCount == 0) language.release()
+                }
+            } catch (error: Exception) {
+                status = "Resource release failed: ${error.message}"
+            }
+        }
+    }
 }
 
-class JappoApplication : Application() { val state by lazy { AppState(this) } }
+class JappoApplication : Application() {
+    val state by lazy { AppState(this) }
+}

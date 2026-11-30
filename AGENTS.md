@@ -8,3 +8,8 @@
 - Run dictionary tests and Gradle unit tests/lint/build before delivering an APK. Report device-only checks as unverified until performed on Thor.
 - Do not commit local SDK paths, signing keys, caches, APKs or generated dictionaries. Maintain source hashes and license notices for dictionary releases.
 - The first alpha does not imply full completion of the phase-one roadmap. Track remaining requirements in README and docs.
+
+- Keep native OCR inputs/models alive until the underlying SDK task actually completes; coroutine cancellation alone is not completion.
+- Resource release must serialize with active use. Keep automatic frame requests bounded, and do not recreate full-size Bitmaps just to check for visual changes.
+- Keep LeakCanary in the separate leakCheck build. Do not claim leak freedom or thermal safety from host tests, lint, or fake-resource cycle tests.
+- Format Kotlin with ktfmt Kotlin language style. Preserve clear ownership across main/decoder threads and dispose callbacks only if still owned by the current UI.

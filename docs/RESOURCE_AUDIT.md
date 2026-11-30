@@ -1,0 +1,65 @@
+# Resource audit — 0.1.1-alpha
+
+## Scope and limits
+
+Static source audit, lifecycle refactoring, regression tests and Android lint. There is **no physical Thor connected over ADB**, so this is not proof of zero leaks, low power consumption or safe temperatures. No heap dump, Perfetto trace, device PSS trend or thermal measurement has been collected. Eden remains another major source of CPU/GPU heat.
+
+The previous implementation already closed acquired Images and SQL cursors in normal flows. The audit identified unnecessary retention, avoidable allocation and lifecycle/error-path risks; it did not establish a measured, unbounded heap leak on a device.
+
+## Changes
+
+- Capture surface is detached between requests, including manual idle. The projection consent session stays alive, avoiding repeated permission dialogs. The actual energy benefit of detachment must be measured on the firmware.
+- One outstanding frame request and one OCR operation. A 2.5-second frame-acquisition timeout releases the outstanding request, not an in-flight ML Kit bitmap.
+- Automatic sampling at most once per 1.5 seconds under normal conditions; at least three stable samples are needed initially. Detection latency is a deliberate trade-off, not a measured performance figure.
+- Automatic sampling pauses while consulting, while the reader is hidden, while the screen is off, during another request/OCR, or when Android reports severe thermal pressure. Moderate pressure reduces sampling to once per 5 seconds; critical pressure also blocks manual capture. Hardware thermal reporting availability is not guaranteed.
+- Change detection reads a 32×16 RGB signature directly from the Image buffer. It does not allocate a full-size Bitmap for every stability check. Thresholds and false negatives still need real-scene testing.
+- Image conversion and OCR preparation run outside the UI thread. All exception/cancellation paths have explicit image ownership and cleanup.
+- Native OCR/translation completion is awaited before releasing the input bitmap/model, even when a coroutine was cancelled. This avoids recycling memory while native code still uses it. One request can remain alive until its native SDK task actually ends; no unsafe timeout forcibly recycles it.
+- Reader closure runs on its worker after processing finishes. Late results after rotation/stop are discarded and recycled. Posted bitmap deliveries are not silently removed from the main queue.
+- Window contexts use Application rather than Service context; stopped services clear their application-state callbacks. Compose scroll callback disposal checks ownership.
+- OCR, tokenizer, dictionary and translation clients have serialized, lazy ownership and explicit idle release. Thirty seconds after the last reader becomes hidden, idle model/database resources are released. Capture stop releases OCR resources as well. Warm reuse while actively reading avoids repeated model loading.
+- Only one translation language-pair client is retained. Translation cache is capped at 32 entries, with input/output length limits, and is cleared on release or target changes. No persistent phrase history was added.
+- Imported images are sampled to roughly 4 million pixels (~16 MiB for the decoded RGBA bitmap, not total app memory); buffers/native decoder overhead are additional. This can reduce recognition quality for very large screenshots and needs comparison with originals.
+- Kotlin source formatted consistently with ktfmt 0.54; redundant imports removed. Capture budgeting, frame conversion, OCR and generic resource ownership are separate components.
+
+## Regression coverage
+
+- 5 existing JVM tests for readings and stability.
+- 7 tests for sampling budget, thermal/visibility gates, stride/padding, RGB changes, invalid frames and import sizing.
+- 3 tests for lazy resource initialization, serialized release during cancelled-but-running native work, and 100 repeated ownership cycles.
+- 4 SQLite tests for integrity and dictionary content.
+
+These tests exercise host-side rules, not Android service/window/native-driver lifecycle. In particular, the 100 fake-resource cycles are not a hardware leak test.
+
+## Diagnostic build
+
+`assembleLeakCheck` includes stable LeakCanary 2.14. Package: `dev.jappo.leakcheck`; launcher label: **Jappo Leak Check**. It can coexist with the normal `dev.jappo` app. The normal debug APK does not include LeakCanary.
+
+Use the diagnostic variant for destroyed-Activity/Service/View leak investigation, not battery or thermal measurements: heap dumping/analysis has its own CPU, memory and storage cost. LeakCanary is not sufficient to detect every native or graphics allocation leak. Heap dumps may contain recognized text; do not post raw dumps to a public/shared channel.
+
+## Required Thor protocol
+
+1. Record firmware, Eden version, game, brightness, ambient temperature and battery state. Download translation models before profiling.
+2. With **Jappo Leak Check**, repeat start capture → capture → open/close a phrase → stop capture 20 times; also rotate/reopen the reader and cancel image imports. Allow idle cleanup to run. Investigate retained-object reports and their reference chains, rather than dismissing them.
+3. With the **normal APK**, compare identical 15–30 minute sessions: Eden alone; Eden + manual capture; Eden + automatic capture; reading a frozen consultation; screen off. Keep conditions fixed.
+4. Use Android Studio Memory Profiler or Perfetto to distinguish Java, native and graphics memory. Look for a plateau after repeated cycles and idle cleanup, not necessarily a return to zero or immediate PSS drops after GC.
+5. With authorized USB debugging, read `adb shell dumpsys meminfo dev.jappo` before/during/after cycles. Read `adb shell dumpsys thermalservice` if this firmware exposes it. Battery temperature is not CPU/GPU temperature.
+6. Verify that stop revokes active capture work, no decoder threads accumulate, thermal throttling pauses sampling, and the two-display/touch behavior still works after surface detach/reattach.
+
+Do not mark thermal safety or leak freedom verified until these device observations exist. The implementation remains an alpha, not a guarantee against overheating.
+
+## Executed host validation — 2026-11-30
+
+- Normal and diagnostic builds: BUILD SUCCESSFUL.
+- 15 JVM tests + 4 dictionary tests passed (19 total).
+- Android lint: 0 errors, 4 warnings in each variant.
+- ktfmt check: 20 Kotlin source/build files checked, no formatting changes required.
+- Both APKs passed signature verification and ZIP CRC validation. Exported hashes match build outputs.
+- DEX inspection confirms LeakCanary classes are absent from the normal APK and present in the diagnostic APK.
+- ADB device list was empty. No device leak result or temperature/battery number is claimed.
+- Revalidate a production/release build before distribution; these are debug-signed alphas.
+
+### Export SHA-256
+
+- `jappo-0.1.1-alpha.apk`: `34875085f4d79e6e64409c4811e53fa005201a3c41bbc23148c6b5c9df006d40`
+- `jappo-0.1.1-alpha-leakcheck.apk`: `daa235814ee070f55a4317f57badba62d58e278f8e00ced4fab6ee5340f60127`

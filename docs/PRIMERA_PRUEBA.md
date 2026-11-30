@@ -16,3 +16,11 @@ Objetivo: Android 13, Eden 0.2.1. No está verificada aún la compatibilidad fí
 Si falla: indica en qué paso, copia el mensaje de estado y envía la información de **Settings → Capture & displays**. Para problemas de OCR, conserva la captura y la transcripción correcta si la conoces.
 
 Esta alfa no pausa Eden, no bloquea sus inputs, no ofrece atajos globales y no guarda historial. El modo automático, la colocación de resaltados y el foco entre pantallas siguen pendientes de validación en la Thor.
+
+## Auditoría de recursos (0.1.1)
+
+Usa `jappo-0.1.1-alpha.apk` para uso normal y temperatura/batería. La variante `jappo-0.1.1-alpha-leakcheck.apk` aparece como **Jappo Leak Check** y sirve para investigar objetos retenidos; sus volcados de memoria consumen recursos adicionales. No uses esa variante para comparar autonomía.
+
+El modo automático ahora pausa cuando consultas una frase, cuando el lector no está visible o la pantalla está apagada. Si Android informa de presión térmica, reduce la frecuencia o pausa. Esto no garantiza temperaturas seguras: sigue pendiente medirlo con Eden en la Thor.
+
+El protocolo detallado está en `RESOURCE_AUDIT.md`. No compartas volcados completos de memoria en este canal; pueden contener texto reconocido.

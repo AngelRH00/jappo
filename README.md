@@ -4,7 +4,7 @@ Android Japanese reading companion for AYN Thor (Android 13), initially targetin
 
 ## Current alpha
 
-Verified APK: `dist/jappo-0.1.0-alpha.apk`. See `docs/VALIDATION.md` and `docs/PRIMERA_PRUEBA.md`. Git remains local until a remote is connected and a push is verified.
+Build-verified APK (not device-validated): `dist/jappo-0.1.1-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Git remains local until a remote is connected and a push is verified.
 
 ## Build
 
@@ -59,13 +59,17 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 - No real game pause, input interception/blocking, global controller hook, accessibility service or root.
 - Region selection is currently full screen / lower half, not arbitrary dragged rectangles.
 - No manual preprocessing controls, perspective correction, OCR engine comparison, or accuracy benchmark against the six supplied reference images.
-- Automatic mode uses grayscale change detection; animated backgrounds and color-only changes are limitations. Highlights expire after 3.5 seconds; recapture to reselect above or use the list below.
+- Automatic mode uses a low-resolution RGB signature; animated backgrounds and small text changes still require tuning. It pauses during consultation, when the reader is hidden/screen off, and at severe reported thermal pressure. Highlights expire after 3.5 seconds; recapture to reselect above or use the list below.
 - No configurable button bindings or per-game profiles yet.
 - No saved capture/history, Discord, AI, or Anki integration.
 - No guarantee that a kanji's individual reading can be inferred from the word reading.
 - Definitions are dictionary senses, not frequency-ranked contextual explanations. Names and segmentation can be wrong.
 - Translation model sizes shown by the UI are estimates, not exact SDK download measurements.
 - No release signing/publishing or remote Git repository configured.
+
+## Resource diagnostics
+
+`./gradlew assembleLeakCheck lintLeakCheck` builds the separate **Jappo Leak Check** app with LeakCanary. Use the normal APK, not this diagnostic variant, for battery/thermal measurements. The normal APK does not include LeakCanary. Native and graphics memory still require device profiling.
 
 ## Architecture
 
