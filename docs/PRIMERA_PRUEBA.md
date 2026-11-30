@@ -38,3 +38,7 @@ El protocolo detallado está en `RESOURCE_AUDIT.md`. No compartas volcados compl
 9. Stop debe eliminar todos los resaltados. Gira/reabre y vuelve a capturar; no deben reaparecer coordenadas antiguas.
 
 La visibilidad persistente no sigue el movimiento del juego. En manual hay que recapturar. Alineación, foco y consumo siguen requiriendo prueba física.
+
+## Corrección de dimensiones 0.1.3
+
+La captura y los resaltados usan el modo físico y rotación de Display 0, no getRealMetrics/getRealSize dependientes de configuración del lector. En Thor horizontal se espera Capture 1920×1080, no 1240×1080. El diagnóstico conserva también las medidas del contexto de ventana superior. Prueba captura manual, alineación y toque; después rota y repite. No se afirma alineación física verificada desde el servidor. Dispositivos con resolución lógica forzada diferente del modo físico requerirán validación adicional.
