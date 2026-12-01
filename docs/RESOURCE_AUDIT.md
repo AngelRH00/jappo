@@ -72,3 +72,13 @@ Do not mark thermal safety or leak freedom verified until these device observati
 - ZIP integrity verified.
 - Persistent overlays retain only scan metadata, not image buffers. Hidden during frame acquisition; unchanged automatic samples restore the last scan.
 - Physical overlay alignment, touch, immersive layout and thermal behavior remain unverified. No device profiler run was performed.
+
+## 0.1.4-alpha resource and behavior changes
+
+- Live OCR continues while consulting; the lower consultation changes only on explicit registration/selection. No background translation for new detections.
+- Automatic OCR processes bounded samples (normally 1.5 seconds, moderate heat 5 seconds) without requiring static image content. Compared with prior signature-only checks, this can consume more CPU/battery; device profiling remains required.
+- Overlay views are reused and only changed layouts are updated. Capture hides them for two UI frame callbacks plus acquisition time, then restores before OCR completion. Zero flicker is not asserted.
+- Capture/window contexts are allocated once per owner, not per automatic sample. One outstanding frame and one OCR operation remain enforced.
+- Source display listener and pre-acquisition geometry checks invalidate old results without changing the saved consultation. Frame callbacks/listeners are removed on stop.
+- Test coverage includes independent live snapshots, empty-result hysteresis, movement, revision guards, non-repeating media actions, configurable mapping boundary and existing thermal/geometry rules.
+- Normal APK only: 35 JVM tests and 4 dictionary tests passed; lint 0 errors/4 warnings. Certificate matches 0.1.3. Physical rotation, media routing, flicker, memory and thermal behavior remain unverified.

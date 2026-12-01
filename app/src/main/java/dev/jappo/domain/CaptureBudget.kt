@@ -6,12 +6,8 @@ object CaptureBudget {
     const val NORMAL_INTERVAL_MS = 1_500L
     const val WARM_INTERVAL_MS = 5_000L
 
-    fun automaticAllowed(
-        interactive: Boolean,
-        consulting: Boolean,
-        busy: Boolean,
-        thermalStatus: Int,
-    ): Boolean = interactive && !consulting && !busy && thermalStatus < 3
+    fun automaticAllowed(interactive: Boolean, busy: Boolean, thermalStatus: Int): Boolean =
+        interactive && !busy && thermalStatus < 3
 
     fun interval(thermalStatus: Int): Long =
         if (thermalStatus >= 2) WARM_INTERVAL_MS else NORMAL_INTERVAL_MS

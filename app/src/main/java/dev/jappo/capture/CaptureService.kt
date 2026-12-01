@@ -18,7 +18,7 @@ class CaptureService : Service() {
     private data class FrameRequest(
         val generation: Long,
         val automatic: Boolean,
-        val lowerRegion: Boolean,
+        val consultationVersion: Long,
     )
 
     private val state
@@ -37,6 +37,60 @@ class CaptureService : Service() {
     private var generation = 0L
     private var requestActive = false
     private var stopped = false
+    private val captureGeometry by lazy { CaptureDisplaySource(this) }
+    private var geometry: CaptureDisplay? = null
+    private var manualVersion: Long? = null
+    private val displayListener =
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id: Int) {
+                if (id == android.view.Display.DEFAULT_DISPLAY) ensureGeometry()
+            }
+
+            override fun onDisplayChanged(id: Int) {
+                if (id == android.view.Display.DEFAULT_DISPLAY) ensureGeometry()
+            }
+
+            override fun onDisplayRemoved(id: Int) {
+                if (id == android.view.Display.DEFAULT_DISPLAY) stopSelf()
+            }
+        }
+
+    private fun ensureGeometry(): Boolean {
+        if (stopped || projection == null) return false
+        return try {
+            val next = captureGeometry.read()
+            val previous = geometry
+            if (
+                previous == null ||
+                    next.id != previous.id ||
+                    next.width != previous.width ||
+                    next.height != previous.height ||
+                    next.rotation != previous.rotation ||
+                    next.densityDpi != previous.densityDpi
+            ) {
+                state.invalidateDetection()
+                overlayScan = null
+                overlays.clear()
+                configureReader()
+            }
+            true
+        } catch (error: Exception) {
+            state.status = "Display unavailable: restart capture. ${error.message}"
+            stopSelf()
+            false
+        }
+    }
+
+    private val revealAfterFrame =
+        android.view.Choreographer.FrameCallback {
+            if (!stopped && scheduled != null) {
+                android.view.Choreographer.getInstance().postFrameCallback(attachAfterHiddenFrame)
+            }
+        }
+    private val attachAfterHiddenFrame =
+        android.view.Choreographer.FrameCallback {
+            if (!stopped && scheduled != null) attachSurface.run()
+        }
 
     private val projectionCallback =
         object : MediaProjection.Callback() {
@@ -47,7 +101,10 @@ class CaptureService : Service() {
     private var overlayScan: dev.jappo.domain.Scan? = null
 
     private fun restoreOverlays() {
-        if (!stopped && !requestActive) overlays.show(if (state.highlights) overlayScan else null)
+        if (!stopped && !requestActive) {
+            overlays.show(if (state.highlights) overlayScan else null)
+            if (state.highlights) overlays.resumeAfterCapture()
+        }
     }
 
     private val attachSurface = Runnable {
@@ -77,13 +134,17 @@ class CaptureService : Service() {
         object : Runnable {
             override fun run() {
                 if (stopped) return
+                if (projection != null && !ensureGeometry()) return
                 val power = getSystemService(PowerManager::class.java)
                 val thermal = thermalStatus(power)
-                if (
+                val queued = manualVersion
+                if (queued != null && queued != state.consultationVersion) manualVersion = null
+                if (manualVersion != null && !state.busy && !requestActive) {
+                    requestFrame(automatic = false)
+                } else if (
                     state.auto &&
                         CaptureBudget.automaticAllowed(
                             power.isInteractive && state.readerVisible,
-                            state.detail,
                             state.busy || requestActive,
                             thermal,
                         )
@@ -102,18 +163,30 @@ class CaptureService : Service() {
         frames = Handler(worker.looper)
         val readerState = state
         overlays =
-            OverlayController(this, { readerState.overlayDiagnostics = it }) {
-                readerState.select(it)
+            OverlayController(this, { readerState.overlayDiagnostics = it }) { snapshot, index ->
+                manualVersion = null
+                readerState.selectSnapshot(snapshot, index)
             }
-        state.highlightAction = { restoreOverlays() }
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
+        state.highlightAction = { if (state.highlights) restoreOverlays() else overlays.clear() }
         startCaptureNotification()
         state.automaticAction = {
             main.removeCallbacks(autoTick)
             if (!state.auto && (pending?.automatic == true || scheduled?.automatic == true))
                 invalidateRequest()
+            if (!state.auto) {
+                state.invalidateDetection()
+                overlayScan = null
+                overlays.clear()
+            }
             main.post(autoTick)
         }
-        state.captureAction = { requestFrame(automatic = false) }
+        state.captureAction = {
+            manualVersion = state.consultationVersion
+            if (state.busy || requestActive)
+                state.status = "Capture queued until current recognition finishes."
+            requestFrame(automatic = false)
+        }
         state.stopAction = { stopSelf() }
         state.overlayAction = { scan ->
             overlayScan = scan
@@ -183,13 +256,11 @@ class CaptureService : Service() {
 
     private fun configureReader() {
         invalidateRequest()
-        val metrics = captureDisplay(this)
+        val metrics = captureGeometry.read()
+        geometry = metrics
         val previous = reader
         previous?.setOnImageAvailableListener(null, null)
-        frames.post {
-            cleanup { previous?.close() }
-            decoder.reset()
-        }
+        frames.post { cleanup { previous?.close() } }
         reader =
             ImageReader.newInstance(metrics.width, metrics.height, PixelFormat.RGBA_8888, 2).apply {
                 setOnImageAvailableListener({ source -> consume(source) }, frames)
@@ -212,15 +283,20 @@ class CaptureService : Service() {
     }
 
     private fun requestFrame(automatic: Boolean) {
-        if (stopped || state.busy || requestActive || projection == null) return
+        if (stopped || projection == null || !ensureGeometry()) return
+        if (state.busy || requestActive) return
         if (thermalStatus(getSystemService(PowerManager::class.java)) >= 4) {
             state.status = "Capture paused: Android reports critical thermal pressure."
+            manualVersion = null
             return
         }
-        overlays.clear()
+        overlays.suspendForCapture()
         requestActive = true
-        scheduled = FrameRequest(++generation, automatic, state.lowerRegion)
-        main.postDelayed(attachSurface, 180)
+        val version =
+            if (automatic) state.consultationVersion else manualVersion ?: state.consultationVersion
+        if (!automatic) manualVersion = null
+        scheduled = FrameRequest(++generation, automatic, version)
+        android.view.Choreographer.getInstance().postFrameCallback(revealAfterFrame)
         main.postDelayed(frameTimeout, 2500)
         if (!automatic) state.status = "Waiting for a fresh frame…"
     }
@@ -240,18 +316,25 @@ class CaptureService : Service() {
             if (source !== reader) return
             pending = null
             main.post {
-                if (request.generation == generation) runCatching { virtualDisplay?.surface = null }
+                if (!stopped && request.generation == generation) {
+                    runCatching { virtualDisplay?.surface = null }
+                    if (state.highlights) overlays.resumeAfterCapture()
+                }
             }
-            bitmap = decoder.decode(image, request.automatic, request.lowerRegion)
+            bitmap = decoder.decode(image)
             val delivered = bitmap
             if (
                 main.post {
                     if (stopped || request.generation != generation) {
-                        delivered?.recycle()
+                        delivered.recycle()
                     } else {
                         requestActive = false
                         main.removeCallbacks(frameTimeout)
-                        if (delivered != null) state.process(delivered) else restoreOverlays()
+                        state.process(
+                            delivered,
+                            automatic = request.automatic,
+                            expectedConsultation = request.consultationVersion,
+                        )
                     }
                 }
             )
@@ -273,6 +356,8 @@ class CaptureService : Service() {
         pending = null
         requestActive = false
         main.removeCallbacks(attachSurface)
+        android.view.Choreographer.getInstance().removeFrameCallback(revealAfterFrame)
+        android.view.Choreographer.getInstance().removeFrameCallback(attachAfterHiddenFrame)
         main.removeCallbacks(frameTimeout)
         runCatching { virtualDisplay?.surface = null }
     }
@@ -288,16 +373,7 @@ class CaptureService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        overlayScan = null
-        overlays.clear()
-        if (projection != null) {
-            try {
-                configureReader()
-            } catch (error: Exception) {
-                state.status = "Display changed: restart capture. ${error.message}"
-                stopSelf()
-            }
-        }
+        ensureGeometry()
     }
 
     private fun cleanup(action: () -> Unit) {
@@ -308,6 +384,9 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        manualVersion = null
+        state.invalidateDetection()
         main.removeCallbacks(autoTick)
         state.highlightAction = null
         overlayScan = null
@@ -330,7 +409,6 @@ class CaptureService : Service() {
         projection = null
         frames.post {
             cleanup { finalReader?.close() }
-            decoder.reset()
             worker.quitSafely()
         }
         state.releaseIdleResources()

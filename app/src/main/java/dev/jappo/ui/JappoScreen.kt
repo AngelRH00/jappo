@@ -127,16 +127,37 @@ fun JappoScreen(
                             if (state.detail)
                                 TextButton(onClick = { state.back() }) { Text("Back · B") }
                         }
-                        if (state.pending != null)
-                            Button(onClick = { state.acceptPending() }) { Text("Show new capture") }
+                        if (state.auto)
+                            Text(state.liveStatus, style = MaterialTheme.typography.bodySmall)
                     }
                     if (settings) {
                         SettingToggle("Hide Android navigation", state.immersive) {
                             state.immersive = it
                             state.saveSettings()
                         }
+                        Text("Reader orientation")
+                        FlowRow {
+                            listOf(
+                                    "system" to "System",
+                                    "landscape" to "Landscape",
+                                    "portrait" to "Portrait",
+                                )
+                                .forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = state.readerOrientation == value,
+                                        onClick = {
+                                            state.readerOrientation = value
+                                            state.saveSettings()
+                                        },
+                                        label = { Text(label) },
+                                    )
+                                }
+                        }
+                        Text(
+                            "Orientation applies to this reader only; the captured display is independent."
+                        )
                         Text("Capture & displays", style = MaterialTheme.typography.titleLarge)
-                        SettingToggle("Automatic · pauses while consulting", state.auto) {
+                        SettingToggle("Automatic · detect above, keep consultation", state.auto) {
                             state.setAutomatic(it)
                         }
                         SettingToggle("Recognize lower half only", state.lowerRegion) {
@@ -155,7 +176,7 @@ fun JappoScreen(
                             }
                         }
                         Text(
-                            "Pausing Eden: manual only in this alpha. Jappo does not block inputs to the game."
+                            "Start sends media play/pause to the player chosen by Android. It does not pause arbitrary games or block their inputs."
                         )
                         Text(state.inputStatus)
                         Text("Offline translation", style = MaterialTheme.typography.titleLarge)

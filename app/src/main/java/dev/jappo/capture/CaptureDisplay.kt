@@ -16,29 +16,37 @@ data class CaptureDisplay(
     val windowHeight: Int,
 )
 
-fun captureDisplay(context: Context): CaptureDisplay {
-    val display =
-        context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-            ?: error("Default capture display is unavailable")
-    val target = context.createDisplayContext(display)
-    val mode = display.mode
-    val rotation = display.rotation
-    val size = orientedDisplaySize(mode.physicalWidth, mode.physicalHeight, rotation)
-    val window =
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            target
-                .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-                .getSystemService(WindowManager::class.java)
-                .maximumWindowMetrics
-                .bounds
-        } else null
-    return CaptureDisplay(
-        display.displayId,
-        size.first,
-        size.second,
-        target.resources.configuration.densityDpi.coerceAtLeast(1),
-        rotation,
-        window?.width() ?: size.first,
-        window?.height() ?: size.second,
-    )
+class CaptureDisplaySource(context: Context) {
+    private val manager = context.applicationContext.getSystemService(DisplayManager::class.java)
+    private val target =
+        context.applicationContext.createDisplayContext(
+            manager.getDisplay(Display.DEFAULT_DISPLAY)
+                ?: error("Default capture display is unavailable")
+        )
+    private val windowContext =
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            target.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        else target
+    private val windows = windowContext.getSystemService(WindowManager::class.java)
+
+    fun read(): CaptureDisplay {
+        val display =
+            manager.getDisplay(Display.DEFAULT_DISPLAY)
+                ?: error("Default capture display is unavailable")
+        val mode = display.mode
+        val rotation = display.rotation
+        val size = orientedDisplaySize(mode.physicalWidth, mode.physicalHeight, rotation)
+        val window =
+            if (android.os.Build.VERSION.SDK_INT >= 30) windows.maximumWindowMetrics.bounds
+            else null
+        return CaptureDisplay(
+            display.displayId,
+            size.first,
+            size.second,
+            target.resources.configuration.densityDpi.coerceAtLeast(1),
+            rotation,
+            window?.width() ?: size.first,
+            window?.height() ?: size.second,
+        )
+    }
 }

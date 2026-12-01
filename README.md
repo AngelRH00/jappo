@@ -1,10 +1,10 @@
 # Jappo
 
-Android Japanese reading companion for AYN Thor (Android 13), initially targeting Eden 0.2.1. This is an **experimental alpha**, not a verified device compatibility claim.
+Android Japanese reading companion for capturable screen content: video, games and reading apps. The primary validation device is AYN Thor (Android 13); there is no emulator-specific dependency. This is an **experimental alpha**, not a verified device compatibility claim.
 
 ## Current alpha
 
-Build-verified APK (not device-validated): `dist/jappo-0.1.2-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Private remote: https://github.com/AngelRH00/jappo.
+Build-verified APK (not device-validated): `dist/jappo-0.1.4-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
 
 ## Build
 
@@ -23,7 +23,7 @@ The generated dictionary is not committed. `dictionary-provenance.json` records 
 1. Open Settings and review detected display IDs. Move the reader to the lower display using the provided buttons or Thor launcher.
 2. Grant overlay access if upper-screen selection is desired.
 3. Start capture and accept Android's system dialog. Android 13 captures the default display; verify it is the upper display.
-4. Run Eden on the upper screen. Return input focus to Jappo without stopping capture.
+4. Open your video player, game or reader on the upper screen. Return input focus to Jappo without stopping capture.
 5. Use Capture / R1, or import a screenshot using Open image to test OCR independently.
 6. Select a text block. Dictionary and readings are available offline immediately.
 7. Download the selected translation models explicitly from Settings. First-time models require a network connection; subsequent translation is local.
@@ -36,6 +36,7 @@ The generated dictionary is not committed. `dictionary-provenance.json` records 
 - R1: capture when this app receives the event.
 - Right stick horizontal: tabs. Vertical: scroll.
 - L1: toggle upper-screen highlights (when Jappo receives input).
+- Start: send media play/pause to the player selected by Android. It is not a universal game pause.
 
 Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verified on Thor. Rebinding is a follow-up; this alpha has fixed A/B bindings.
 
@@ -50,22 +51,22 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 - Offline JMdict English definitions and KANJIDIC2 lookups.
 - Optional local ML Kit translation models, confirmation/skip preference, Wi-Fi preference, deletion confirmation.
 - English, Spanish, French, German, Italian and Portuguese translation destinations in the alpha UI.
-- Experimental stable-frame automatic mode with consultation freezing and pending-result handling.
+- Periodic live OCR with a separate committed consultation. Only R1 or explicit text selection replaces the consultation.
 - Controller navigation and responsive, scrollable portrait/landscape UI.
 
 ## Not yet implemented / not verified
 
-- **Thor/Eden device behavior is unverified**: capture surface, default-display identity, overlay positioning, focus and controller routing require physical tests.
+- **Device behavior requires validation per device/app**: capture surface, default-display identity, overlay positioning, focus and controller routing require physical tests.
 - No real game pause, input interception/blocking, global controller hook, accessibility service or root.
 - Region selection is currently full screen / lower half, not arbitrary dragged rectangles.
 - No manual preprocessing controls, perspective correction, OCR engine comparison, or accuracy benchmark against the six supplied reference images.
-- Automatic mode uses a low-resolution RGB signature; animated backgrounds and small text changes still require tuning. It pauses during consultation, when the reader is hidden/screen off, and at severe reported thermal pressure. Highlights describe the last capture and may become stale when the game changes; use R1 to refresh or L1 to hide.
+- Automatic mode samples OCR at a bounded interval without waiting for a static background. It continues during consultation, pauses when the reader is hidden/screen off or at severe reported thermal pressure. This costs more than signature-only checks and requires physical energy measurements. Highlights describe the last capture and may become stale when the game changes; use R1 to refresh or L1 to hide.
 - No configurable button bindings or per-game profiles yet.
 - No saved capture/history, Discord, AI, or Anki integration.
 - No guarantee that a kanji's individual reading can be inferred from the word reading.
 - Definitions are dictionary senses, not frequency-ranked contextual explanations. Names and segmentation can be wrong.
 - Translation model sizes shown by the UI are estimates, not exact SDK download measurements.
-- Alphas are debug-signed and distributed as private GitHub prereleases; production signing is not configured.
+- Alphas are debug-signed and distributed as GitHub prereleases; production signing is not configured.
 
 ## Resource diagnostics
 
@@ -75,7 +76,7 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 
 `capture/`: projection lifecycle and overlays. `domain/`: immutable scan/region/reading data and stability gate. `language/`: separate analyzer, dictionary and translation contracts/providers. `AppState`: screen state and request cancellation. `ui/`: Compose presentation. `MainActivity`: permissions, image import and input routing.
 
-A consultation stays fixed when another scan arrives. Editing invalidates analysis; switching words cancels the previous dictionary request. Imported images never create screen-coordinate overlays. Models are downloaded only through the explicit action, even when confirmation is hidden.
+A consultation stays fixed when another automatic scan arrives; manual capture intentionally replaces the block list. Editing invalidates analysis; switching words cancels the previous dictionary request. Imported images never create screen-coordinate overlays. Models are downloaded only through the explicit action, even when confirmation is hidden.
 
 ## Privacy and attribution
 
@@ -96,3 +97,14 @@ No source-code publication license has yet been chosen by the owner. Do not assu
 - No new global controller interception, continuous OCR, root or game pause.
 
 Physical alignment and immersive/touch behavior remain UNVERIFIED until retested on Thor. The supplied photo established a mismatch, not its exact cause. This release removes window fitting as a possible cause and provides diagnostics for remaining firmware behavior.
+
+## 0.1.4-alpha: live detection and media
+
+- Automatic detection updates upper highlights independently of the lower consultation. R1 explicitly registers a fresh frame; tapping a highlight commits that exact snapshot and opens the selected block.
+- OCR samples at most once per 1.5 seconds normally (5 seconds under moderate thermal pressure), one operation in flight. Moving backgrounds no longer prevent detection. Very brief text may be missed.
+- One empty OCR result is tolerated; two consecutive empty results remove stale highlights. Manual empty captures clear immediately.
+- Overlay windows are reused. Capture temporarily hides them across two UI frame callbacks and restores them as soon as an image is acquired, before OCR completes. Some flicker may remain; zero flicker is not claimed.
+- Start sends media play/pause once per press, only with Jappo focused. Android chooses the player; delivery does not prove playback changed. Key mappings and actions are separate for future rebinding; no rebinding UI yet.
+- Settings → Reader orientation: System / Landscape / Portrait. This does not rotate another application's display.
+- Capture observes the source display, rechecks dimensions/rotation before requests and invalidates obsolete results. Window contexts are reused instead of allocated per sample.
+- Existing PR #1 remains the base of this work; branch protections are not bypassed.

@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
     private val state
         get() = (application as JappoApplication).state
 
+    private val bindings = dev.jappo.input.ControllerBindings()
+    private val media by lazy { dev.jappo.input.MediaKeyDispatcher(this) }
     private var lastAxis = 0L
     private var imageImport: Job? = null
     private val capturePermission =
@@ -113,6 +115,16 @@ class MainActivity : ComponentActivity() {
             }
         )
         setContent {
+            androidx.compose.runtime.LaunchedEffect(state.readerOrientation) {
+                requestedOrientation =
+                    when (state.readerOrientation) {
+                        "portrait" ->
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        "landscape" ->
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+            }
             androidx.compose.runtime.LaunchedEffect(state.immersive) {
                 val controller =
                     androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -203,31 +215,30 @@ class MainActivity : ComponentActivity() {
                 event.device?.sources?.and(InputDevice.SOURCE_JOYSTICK) ==
                     InputDevice.SOURCE_JOYSTICK
         if (!controller) return false
-        val supported =
-            event.keyCode in
-                setOf(
-                    KeyEvent.KEYCODE_BUTTON_R1,
-                    KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_DPAD_DOWN,
-                    KeyEvent.KEYCODE_DPAD_LEFT,
-                    KeyEvent.KEYCODE_DPAD_RIGHT,
-                    KeyEvent.KEYCODE_BUTTON_A,
-                    KeyEvent.KEYCODE_BUTTON_B,
-                    KeyEvent.KEYCODE_BUTTON_L1,
-                )
-        if (!supported) return false
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            state.inputStatus = "Button ${event.keyCode} (${event.device?.name ?: "controller"})"
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_BUTTON_R1 -> if (event.repeatCount == 0) state.capture()
-                KeyEvent.KEYCODE_DPAD_UP,
-                KeyEvent.KEYCODE_DPAD_LEFT -> state.move(-1)
-                KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_RIGHT -> state.move(1)
-                KeyEvent.KEYCODE_BUTTON_A ->
+        val action = bindings.action(event.keyCode) ?: return false
+        if (
+            event.action == KeyEvent.ACTION_DOWN &&
+                dev.jappo.domain.shouldDispatch(action, event.repeatCount)
+        ) {
+            state.inputStatus = "Button ${event.keyCode} → $action"
+            when (action) {
+                dev.jappo.domain.ReaderAction.CAPTURE -> state.capture()
+                dev.jappo.domain.ReaderAction.PREVIOUS -> state.move(-1)
+                dev.jappo.domain.ReaderAction.NEXT -> state.move(1)
+                dev.jappo.domain.ReaderAction.CONFIRM ->
                     if (!state.detail) state.select(state.selected) else state.tab = 1
-                KeyEvent.KEYCODE_BUTTON_B -> state.back()
-                KeyEvent.KEYCODE_BUTTON_L1 -> if (event.repeatCount == 0) state.toggleHighlights()
+                dev.jappo.domain.ReaderAction.BACK -> state.back()
+                dev.jappo.domain.ReaderAction.TOGGLE_HIGHLIGHTS -> state.toggleHighlights()
+                dev.jappo.domain.ReaderAction.MEDIA_PLAY_PAUSE -> {
+                    if (hasWindowFocus()) {
+                        try {
+                            media.playPause()
+                            state.inputStatus = "Media play/pause sent; Android chooses the player"
+                        } catch (error: RuntimeException) {
+                            state.status = "Media control unavailable: ${error.message}"
+                        }
+                    }
+                }
             }
         }
         return true
