@@ -20,7 +20,7 @@ class AppState(application: Application) {
     private var ocrGeneration = 0L
     val language = LanguageEngine(application)
     var status by
-        mutableStateOf("Start capture, then switch to Eden. R1 captures when Jappo has focus.")
+        mutableStateOf("Start capture to read another app. R1 captures when Jappo has focus.")
     var capturing by mutableStateOf(false)
     var captureDisplayId by mutableIntStateOf(-1)
     var immersive by mutableStateOf(prefs.getBoolean("immersive", false))
@@ -37,7 +37,26 @@ class AppState(application: Application) {
     var auto by mutableStateOf(false)
     var lowerRegion by mutableStateOf(prefs.getBoolean("lowerRegion", false))
     var scan by mutableStateOf<Scan?>(null)
-    var pending by mutableStateOf<Scan?>(null)
+    var liveScan by mutableStateOf<Scan?>(null)
+    var liveStatus by mutableStateOf("Live detection idle")
+    var readerOrientation by mutableStateOf(prefs.getString("orientation", "system") ?: "system")
+    private val liveDetection = LiveDetection()
+    private val consultationRevision = ConsultationRevision()
+
+    fun invalidateDetection() {
+        ocrGeneration++
+        liveDetection.clear()
+        liveScan = null
+        liveStatus = "Waiting for a new frame"
+        overlayAction?.invoke(null)
+    }
+
+    fun selectSnapshot(snapshot: Scan, index: Int) {
+        if (snapshot.regions.getOrNull(index) == null) return
+        scan = snapshot
+        select(index)
+    }
+
     var selected by mutableIntStateOf(0)
     var detail by mutableStateOf(false)
     var text by mutableStateOf("")
@@ -64,6 +83,7 @@ class AppState(application: Application) {
     fun saveSettings() {
         prefs
             .edit()
+            .putString("orientation", readerOrientation)
             .putBoolean("immersive", immersive)
             .putBoolean("lowerRegion", lowerRegion)
             .putString("target", target)
@@ -81,7 +101,15 @@ class AppState(application: Application) {
         captureAction?.invoke() ?: run { status = "Start screen capture first." }
     }
 
-    fun process(bitmap: Bitmap, showOverlay: Boolean = true) {
+    val consultationVersion: Long
+        get() = consultationRevision.value
+
+    fun process(
+        bitmap: Bitmap,
+        showOverlay: Boolean = true,
+        automatic: Boolean = false,
+        expectedConsultation: Long = consultationRevision.value,
+    ) {
         if (busy) {
             bitmap.recycle()
             return
@@ -94,13 +122,17 @@ class AppState(application: Application) {
                 val regions = ocr.recognize(bitmap, region)
                 if (generation != ocrGeneration) return@launch
                 val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
-                if (detail) {
-                    pending = next
-                    status = "New capture available; your consultation is frozen."
-                    overlayAction?.invoke(null)
-                } else applyScan(next, showOverlay)
+                if (showOverlay) {
+                    liveScan = liveDetection.update(next, manual = !automatic)
+                    liveStatus =
+                        "${liveScan?.regions?.size ?: 0} live blocks · R1 registers; tap a highlight to consult"
+                    overlayAction?.invoke(liveScan)
+                }
+                if (!automatic && consultationRevision.accepts(expectedConsultation))
+                    applyScan(next)
             } catch (error: Exception) {
-                status = "OCR failed: ${error.message}"
+                if (automatic) liveStatus = "Live OCR unavailable: ${error.message}"
+                else status = "OCR failed: ${error.message}"
             } finally {
                 bitmap.recycle()
                 busy = false
@@ -108,23 +140,19 @@ class AppState(application: Application) {
         }
     }
 
-    private fun applyScan(value: Scan, showOverlay: Boolean = true) {
-        scan = value
-        selected = 0
-        pending = null
-        status = "${value.regions.size} text blocks detected. Select a block to consult."
-        overlayAction?.invoke(if (showOverlay) value else null)
-    }
-
-    fun acceptPending() {
-        detail = false
+    private fun applyScan(value: Scan) {
+        consultationRevision.change()
         lookupJob?.cancel()
         wordJob?.cancel()
-        pending?.let { applyScan(it, false) }
+        scan = value
+        selected = 0
+        detail = false
+        status = "${value.regions.size} text blocks registered. Select a block to consult."
     }
 
     fun select(index: Int) {
         val region = scan?.regions?.getOrNull(index) ?: return
+        consultationRevision.change()
         selected = index
         detail = true
         text = region.text
@@ -183,6 +211,7 @@ class AppState(application: Application) {
 
     fun back(): Boolean {
         if (!detail) return false
+        consultationRevision.change()
         detail = false
         lookupJob?.cancel()
         wordJob?.cancel()
