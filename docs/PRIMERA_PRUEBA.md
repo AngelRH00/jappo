@@ -52,3 +52,18 @@ La captura y los resaltados usan el modo físico y rotación de Display 0, no ge
 6. Settings → Reader orientation → Portrait permite solicitar orientación vertical abajo. Gira la fuente arriba independientemente y vuelve a comprobar Capture width×height.
 7. Si hay parpadeo, describe su duración/frecuencia; existe ocultación breve para excluir los rectángulos del OCR, pero ya no esperan a que termine el reconocimiento.
 8. No se garantiza pausa de juegos, seguimiento por fotograma ni consumo térmico antes de medirlos en la Thor.
+
+
+## Cambios de 0.1.5-alpha
+
+Instala el APK normal sobre la versión anterior; conserva datos y modelos con la misma firma.
+En Settings, elige **Follow upper display** (si antes elegiste Portrait, esa selección fija se conserva).
+**Full sensor** permite rotación independiente; también hay cuatro direcciones fijas.
+La lectura bajo las palabras puede mostrarse como **Kana**, **Romaji** o **Hidden**.
+El botón **Actions / Settings** está arriba y permanece visible al abrir las acciones.
+
+Para manga: inicia captura, entra en Settings y pulsa **Select OCR region on upper display**.
+Arrastra alrededor de un bocadillo en la pantalla superior y suelta; puedes cancelar desde abajo.
+Activa **Vertical order · one bubble only** para columnas japonesas y pulsa R1.
+La región se borra al girar la fuente. Las capturas importadas no utilizan esa región de pantalla.
+El recorte y el orden mejoran el ejemplo aportado, pero NO solucionan todos los kanjis mal reconocidos.

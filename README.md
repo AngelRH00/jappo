@@ -4,7 +4,7 @@ Android Japanese reading companion for capturable screen content: video, games a
 
 ## Current alpha
 
-Build-verified APK (not device-validated): `dist/jappo-0.1.4-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
+Build-verified APK (not device-validated): `dist/jappo-0.1.5-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
 
 ## Build
 
@@ -43,7 +43,7 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 ## Implemented
 
 - MediaProjection foreground service with explicit permission and stop control.
-- Bundled ML Kit Japanese OCR; full screen or lower-half region.
+- Bundled ML Kit Japanese OCR; full screen, lower half, or a dragged upper-display region. Optional right-to-left column ordering for a single vertical text bubble.
 - Separate display launch controls and display diagnostics.
 - Experimental default-display per-line touch overlays, persistent until replaced, hidden or capture stops.
 - Screenshot import without overlay placement.
@@ -53,13 +53,16 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 - English, Spanish, French, German, Italian and Portuguese translation destinations in the alpha UI.
 - Periodic live OCR with a separate committed consultation. Only R1 or explicit text selection replaces the consultation.
 - Controller navigation and responsive, scrollable portrait/landscape UI.
+- Follow-source orientation, full sensor rotation and four explicit fixed directions.
+- Word-aligned kana or romaji below the Japanese phrase, or hidden readings. Unknown readings stay blank.
+- A top-positioned Actions / Settings toggle that stays available when controls expand.
 
 ## Not yet implemented / not verified
 
 - **Device behavior requires validation per device/app**: capture surface, default-display identity, overlay positioning, focus and controller routing require physical tests.
 - No real game pause, input interception/blocking, global controller hook, accessibility service or root.
-- Region selection is currently full screen / lower half, not arbitrary dragged rectangles.
-- No manual preprocessing controls, perspective correction, OCR engine comparison, or accuracy benchmark against the six supplied reference images.
+- Custom OCR regions reset when the source display rotates or capture stops. Imported images ignore screen-coordinate regions.
+- No manual preprocessing controls, perspective correction or OCR engine comparison. A limited real-ML-Kit evaluation of one supplied manga page is documented in docs/MANGA_EVALUATION.md; character errors remain, and it is not a general accuracy benchmark.
 - Automatic mode samples OCR at a bounded interval without waiting for a static background. It continues during consultation, pauses when the reader is hidden/screen off or at severe reported thermal pressure. This costs more than signature-only checks and requires physical energy measurements. Highlights describe the last capture and may become stale when the game changes; use R1 to refresh or L1 to hide.
 - No configurable button bindings or per-game profiles yet.
 - No saved capture/history, Discord, AI, or Anki integration.

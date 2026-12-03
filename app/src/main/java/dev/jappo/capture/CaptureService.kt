@@ -28,6 +28,7 @@ class CaptureService : Service() {
     private val worker = HandlerThread("Jappo-frame-decoder")
     private lateinit var frames: Handler
     private lateinit var overlays: OverlayController
+    private lateinit var regionSelector: RegionSelector
     private val decoder = FrameDecoder()
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -68,7 +69,9 @@ class CaptureService : Service() {
                     next.rotation != previous.rotation ||
                     next.densityDpi != previous.densityDpi
             ) {
-                state.invalidateDetection()
+                regionSelector.close()
+                state.selectingRegion = false
+                state.setRegion(null)
                 overlayScan = null
                 overlays.clear()
                 configureReader()
@@ -168,6 +171,31 @@ class CaptureService : Service() {
                 readerState.selectSnapshot(snapshot, index)
             }
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
+        regionSelector =
+            RegionSelector(this) { region ->
+                state.selectingRegion = false
+                state.setRegion(region)
+            }
+        state.selectRegionAction = {
+            if (!android.provider.Settings.canDrawOverlays(this))
+                state.status = "Allow upper-screen highlights first."
+            else {
+                invalidateRequest()
+                state.invalidateDetection()
+                overlays.clear()
+                try {
+                    state.selectingRegion = true
+                    regionSelector.open()
+                } catch (error: RuntimeException) {
+                    state.selectingRegion = false
+                    state.status = "Cannot select region: ${error.message}"
+                }
+            }
+        }
+        state.cancelRegionAction = {
+            regionSelector.close()
+            state.selectingRegion = false
+        }
         state.highlightAction = { if (state.highlights) restoreOverlays() else overlays.clear() }
         startCaptureNotification()
         state.automaticAction = {
@@ -284,7 +312,7 @@ class CaptureService : Service() {
 
     private fun requestFrame(automatic: Boolean) {
         if (stopped || projection == null || !ensureGeometry()) return
-        if (state.busy || requestActive) return
+        if (state.busy || requestActive || state.selectingRegion) return
         if (thermalStatus(getSystemService(PowerManager::class.java)) >= 4) {
             state.status = "Capture paused: Android reports critical thermal pressure."
             manualVersion = null
@@ -384,8 +412,14 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        regionSelector.close()
+        state.selectingRegion = false
+        state.selectRegionAction = null
+        state.cancelRegionAction = null
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         manualVersion = null
+        state.ocrRegion = null
+        state.verticalRegion = false
         state.invalidateDetection()
         main.removeCallbacks(autoTick)
         state.highlightAction = null

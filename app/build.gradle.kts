@@ -8,10 +8,11 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "dev.jappo"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.1.4-alpha"
+        versionCode = 6
+        versionName = "0.1.5-alpha"
     }
     buildTypes {
         create("leakCheck") {
@@ -46,5 +47,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     add("leakCheckImplementation", "com.squareup.leakcanary:leakcanary-android:2.14")
 }
