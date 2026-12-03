@@ -32,3 +32,19 @@ All device checks are initially UNVERIFIED. Compilation and host tests do not sa
 - [ ] Rotate source during capture/OCR: old results are discarded and next frame uses new dimensions.
 - [ ] Measure energy with moving video: OCR on periodic frames is more expensive than previous signature-only checks.
 - [ ] Stop/restart leaves no overlays, pending frame callbacks or display listeners.
+
+
+## 0.1.5-alpha additions (physical Thor still required)
+
+- With reader below and a source above, choose Follow upper display. Rotate both ways and invert the device.
+- Test Full sensor independently, plus all four fixed orientations. After rotation capture again and check every overlay edge.
+- Existing explicit Portrait preference remains fixed: change to Follow upper display to enable following.
+- Select a phrase: Kana should appear below words; switch to Romaji and Hidden. Punctuation/newlines must remain.
+- Check unknown names: do not infer that a displayed dictionary reading is contextually certain.
+- Open/close Actions repeatedly while scrolled: its top toggle must remain visible and reopening must expose controls.
+- Capture a manga page, select one bubble by dragging on the upper screen, enable Vertical order and press R1.
+- Compare both text and order against the original. Wrong glyphs remain possible even with correctly aligned boxes.
+- Change source orientation: custom region should clear, previous consultation should remain, and the next capture should use new geometry.
+- Cancel region selection, toggle automatic, stop capture, and deny overlay permission: no lingering selection window.
+- Import a screenshot after selecting a live region: the image must not use that unrelated region.
+- Confirm R1 and touching highlights still commit the consultation, while live OCR alone does not.

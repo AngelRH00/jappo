@@ -82,3 +82,20 @@ Do not mark thermal safety or leak freedom verified until these device observati
 - Source display listener and pre-acquisition geometry checks invalidate old results without changing the saved consultation. Frame callbacks/listeners are removed on stop.
 - Test coverage includes independent live snapshots, empty-result hysteresis, movement, revision guards, non-repeating media actions, configurable mapping boundary and existing thermal/geometry rules.
 - Normal APK only: 35 JVM tests and 4 dictionary tests passed; lint 0 errors/4 warnings. Certificate matches 0.1.3. Physical rotation, media routing, flicker, memory and thermal behavior remain unverified.
+
+
+## 0.1.5-alpha — 2026-12-03
+
+48 JVM tests and 4 dictionary tests pass. Debug build, test APK and lint complete;
+lint reports 0 errors and 7 warnings (dependency versions, backup metadata and
+intentional absolute overlay gravity). Two Android 13 emulator instrumentation tests pass:
+real OCR with 9 reported variants plus selected-region bounds checks, and reader
+kana/romaji visibility through accessibility with screenshots inspected.
+
+No additional OCR model or always-on upscaling was added. The optional region crop
+is released after native OCR completion. Selection pauses new frame requests and
+its window is removed on completion, cancellation, geometry change or service stop.
+Imported screenshots do not inherit upper-screen regions.
+
+These checks do not prove absence of memory leaks or acceptable temperature on
+physical Thor. Repeat the device resource protocol with the normal APK.
