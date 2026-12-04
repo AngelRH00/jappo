@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import dev.jappo.AppState
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun JappoScreen(
     state: AppState,
@@ -33,6 +34,8 @@ fun JappoScreen(
     displays: List<Pair<Int, String>>,
     onMove: (Int) -> Unit,
 ) {
+    var about by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var settings by remember { mutableStateOf(false) }
     var actionsExpanded by remember { mutableStateOf(false) }
     var statusExpanded by remember { mutableStateOf(false) }
@@ -44,12 +47,23 @@ fun JappoScreen(
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { rootFocus.requestFocus() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state.detail, state.selected, state.tab, settings) { scroll.scrollTo(0) }
+    LaunchedEffect(state.detail, state.tab, settings) { scroll.scrollTo(0) }
+    LaunchedEffect(state.status) {
+        val message = state.status
+        if (message.contains("text blocks registered")) {
+            kotlinx.coroutines.delay(3500)
+            if (state.status == message) state.status = ""
+        }
+    }
     DisposableEffect(state, scroll) {
         val action: (Int) -> Unit = { delta ->
-            scope.launch {
-                scroll.animateScrollTo((scroll.value + delta * 160).coerceIn(0, scroll.maxValue))
-            }
+            if (state.detail && !settings) state.movePhrase(delta)
+            else
+                scope.launch {
+                    scroll.animateScrollTo(
+                        (scroll.value + delta * 160).coerceIn(0, scroll.maxValue)
+                    )
+                }
             Unit
         }
         state.scrollAction = action
@@ -137,6 +151,16 @@ fun JappoScreen(
                                         else "Show highlights · L1"
                                     )
                                 }
+                            if (state.capturing)
+                                TextButton(
+                                    onClick = {
+                                        if (state.selectingRegion)
+                                            state.cancelRegionAction?.invoke()
+                                        else state.selectRegionAction?.invoke()
+                                    }
+                                ) {
+                                    Text(if (state.selectingRegion) "Cancel area" else "Area")
+                                }
                             if (state.detail)
                                 TextButton(onClick = { state.back() }) { Text("Back · B") }
                         }
@@ -148,56 +172,38 @@ fun JappoScreen(
                             state.immersive = it
                             state.saveSettings()
                         }
-                        Text("Reader orientation")
-                        FlowRow {
+                        Text("Screen", style = MaterialTheme.typography.titleMedium)
+                        ChoiceSetting(
+                            "Orientation",
+                            state.readerOrientation,
                             listOf(
-                                    "follow" to "Follow upper display",
-                                    "sensor" to "Full sensor",
-                                    "landscape" to "Landscape",
-                                    "reverseLandscape" to "Landscape ↻",
-                                    "portrait" to "Portrait",
-                                    "reversePortrait" to "Portrait ↻",
-                                )
-                                .forEach { (value, label) ->
-                                    FilterChip(
-                                        selected = state.readerOrientation == value,
-                                        onClick = {
-                                            state.readerOrientation = value
-                                            state.saveSettings()
-                                        },
-                                        label = { Text(label) },
-                                    )
-                                }
+                                "follow" to "Follow upper screen",
+                                "sensor" to "Rotate automatically",
+                                "portrait" to "Portrait",
+                                "reversePortrait" to "Portrait upside down",
+                                "landscape" to "Landscape",
+                                "reverseLandscape" to "Landscape reversed",
+                            ),
+                        ) {
+                            state.readerOrientation = it
+                            state.saveSettings()
                         }
-                        Text(
-                            "Orientation applies to this reader only; the captured display is independent."
-                        )
-                        Text("Reading below words · inferred, not guaranteed")
-                        FlowRow {
-                            listOf("hidden" to "Hidden", "kana" to "Kana", "romaji" to "Romaji")
-                                .forEach { (value, label) ->
-                                    FilterChip(
-                                        selected = state.readingMode == value,
-                                        onClick = {
-                                            state.readingMode = value
-                                            state.saveSettings()
-                                        },
-                                        label = { Text(label) },
-                                    )
-                                }
+                        ChoiceSetting(
+                            "Readings",
+                            state.readingMode,
+                            listOf("hidden" to "Hidden", "kana" to "Kana", "romaji" to "Romaji"),
+                        ) {
+                            state.readingMode = it
+                            state.saveSettings()
                         }
-                        Text("Capture & displays", style = MaterialTheme.typography.titleLarge)
-                        SettingToggle("Automatic · detect above, keep consultation", state.auto) {
-                            state.setAutomatic(it)
-                        }
+                        Text("Capture", style = MaterialTheme.typography.titleLarge)
+                        SettingToggle("Automatic detection", state.auto) { state.setAutomatic(it) }
                         SettingToggle("Recognize lower half only", state.lowerRegion) {
                             state.lowerRegion = it
                             state.saveSettings()
                         }
                         Button(onClick = onOverlay) { Text("Allow upper-screen highlights") }
-                        Text(
-                            "Highlights target the default display. Physical alignment and touch behavior must be tested on Thor. Imported images are for OCR testing."
-                        )
+
                         if (state.capturing) {
                             if (state.selectingRegion)
                                 TextButton(onClick = { state.cancelRegionAction?.invoke() }) {
@@ -224,38 +230,52 @@ fun JappoScreen(
                                 "Orders recognized columns right to left. Does not correct misread characters. Avoid selecting several bubbles."
                             )
                         }
-                        Text(diagnostics)
-                        Text(state.overlayDiagnostics)
+
                         displays.forEach { (id, name) ->
                             OutlinedButton(onClick = { onMove(id) }) {
                                 Text("Move reader to $id · $name")
                             }
                         }
-                        Text(
-                            "Start sends media play/pause to the player chosen by Android. It does not pause arbitrary games or block their inputs."
-                        )
-                        Text(state.inputStatus)
+                        TextButton(onClick = { about = !about }) { Text("About / Diagnostics") }
+                        if (about) {
+                            Text(
+                                "Japanese OCR and translation: Google ML Kit. Word readings: Kuromoji. Dictionaries: JMdict / KANJIDIC2 (EDRDG, CC BY-SA 4.0). Readings may be ambiguous. Start controls media, not arbitrary games.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(diagnostics, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                state.overlayDiagnostics,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(
+                                onClick = { shareDiagnostics(context, state.diagnostics.report()) }
+                            ) {
+                                Text("Share diagnostic report")
+                            }
+                            TextButton(onClick = { state.diagnostics.clear() }) {
+                                Text("Reset counters")
+                            }
+                            Text(
+                                "No images or recognized text.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         Text("Offline translation", style = MaterialTheme.typography.titleLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChoiceSetting(
+                            "Translate to",
+                            state.target,
                             listOf(
-                                    "en" to "English",
-                                    "es" to "Español",
-                                    "fr" to "Français",
-                                    "de" to "Deutsch",
-                                    "it" to "Italiano",
-                                    "pt" to "Português",
-                                )
-                                .forEach { (code, name) ->
-                                    FilterChip(
-                                        selected = state.target == code,
-                                        onClick = {
-                                            state.target = code
-                                            state.saveSettings()
-                                            if (state.detail) state.analyze()
-                                        },
-                                        label = { Text(name) },
-                                    )
-                                }
+                                "en" to "English",
+                                "es" to "Español",
+                                "fr" to "Français",
+                                "de" to "Deutsch",
+                                "it" to "Italiano",
+                                "pt" to "Português",
+                            ),
+                        ) {
+                            state.target = it
+                            state.saveSettings()
+                            if (state.detail) state.analyze()
                         }
                         SettingToggle("Download over Wi-Fi only", state.wifiOnly) {
                             state.wifiOnly = it
@@ -280,13 +300,15 @@ fun JappoScreen(
                         ) {
                             Text("Remove translation models")
                         }
-                        Text(
-                            "OCR and English dictionary are included. Translation models are optional; Google estimates about 30 MB per language model. Actual storage can differ. Non-English pairs translate through English."
-                        )
-                        Text("Sources & privacy", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "JMdict and KANJIDIC2 © EDRDG / Jim Breen · CC BY-SA 4.0. Dictionary senses are not context-ranked. Readings may be ambiguous.\nhttps://www.edrdg.org/edrdg/licence.html\nhttps://creativecommons.org/licenses/by-sa/4.0/\n\nKuromoji: Apache 2.0; IPADIC has its own notices, included in the application assets.\n\nML Kit processes your images and text locally, but may send usage/performance metrics and contact Google for updates.\nhttps://developers.google.com/ml-kit/terms\n\nNo screenshots or text are uploaded by Jappo. Captures are kept in memory, not saved as history. Translation attribution: Google."
-                        )
+                        if (about) {
+                            Text(
+                                "OCR and English dictionary are included. Translation models are optional; Google estimates about 30 MB per language model. Actual storage can differ. Non-English pairs translate through English."
+                            )
+                            Text("Sources & privacy", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "JMdict and KANJIDIC2 © EDRDG / Jim Breen · CC BY-SA 4.0. Dictionary senses are not context-ranked. Readings may be ambiguous.\nhttps://www.edrdg.org/edrdg/licence.html\nhttps://creativecommons.org/licenses/by-sa/4.0/\n\nKuromoji: Apache 2.0; IPADIC has its own notices, included in the application assets.\n\nML Kit processes your images and text locally, but may send usage/performance metrics and contact Google for updates.\nhttps://developers.google.com/ml-kit/terms\n\nNo screenshots or text are uploaded by Jappo. Captures are kept in memory, not saved as history. Translation attribution: Google."
+                            )
+                        }
                     } else if (state.detail) {
                         if (edit) {
                             OutlinedTextField(
@@ -323,23 +345,34 @@ fun JappoScreen(
                                     2 ->
                                         state.kanji +
                                             "\n\nListed readings are dictionary readings, not a character-by-character contextual inference."
-                                    else ->
-                                        state.translated +
-                                            "\n\nTranslation: Google · machine translation"
+                                    else -> state.translated
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
+                        if (state.tab == 0)
+                            Text(
+                                "Translation: Google · machine translation",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                     } else {
                         val regions = state.scan?.regions.orEmpty()
                         if (regions.isEmpty())
                             Text(
-                                "Capture a dialogue or open a screenshot to begin.\n\nLeft stick / D-pad: selection\nA: open · B: back · R1: capture\nRight stick: tabs / scroll\n\nStart with a uniform dialogue box. Cartels, vertical text and pixel fonts are experimental."
+                                "Capture text or open an image to begin.\nR1: capture · A: open · B: back."
                             )
                         regions.forEachIndexed { index, region ->
+                            val requester = remember {
+                                androidx.compose.foundation.relocation.BringIntoViewRequester()
+                            }
+                            LaunchedEffect(state.selected, state.scan?.id) {
+                                if (state.selected == index) requester.bringIntoView()
+                            }
                             OutlinedCard(
                                 onClick = { state.select(index) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier =
+                                    Modifier.fillMaxWidth().bringIntoViewRequester(requester),
                                 border =
                                     BorderStroke(
                                         if (state.selected == index) 2.dp else 1.dp,
@@ -492,4 +525,49 @@ private fun SelectableSentence(state: AppState) {
                 }
         },
     )
+}
+
+@Composable
+private fun ChoiceSetting(
+    label: String,
+    value: String,
+    choices: List<Pair<String, String>>,
+    change: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) {
+            Text("$label: ${choices.firstOrNull { it.first == value }?.second ?: value}")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEach { (key, title) ->
+                DropdownMenuItem(
+                    text = { Text(title) },
+                    onClick = {
+                        open = false
+                        change(key)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun shareDiagnostics(context: android.content.Context, report: String) {
+    val directory = java.io.File(context.cacheDir, "diagnostics").apply { mkdirs() }
+    val file = java.io.File(directory, "jappo-diagnostics.txt").apply { writeText(report) }
+    val uri =
+        androidx.core.content.FileProvider.getUriForFile(
+            context,
+            context.packageName + ".diagnostics",
+            file,
+        )
+    val intent =
+        android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("Diagnostic report", uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    context.startActivity(android.content.Intent.createChooser(intent, "Share diagnostic report"))
 }

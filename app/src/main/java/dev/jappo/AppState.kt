@@ -12,6 +12,7 @@ class AppState(application: Application) {
     private val prefs = application.getSharedPreferences("settings", 0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ocr = OcrEngine()
+    val diagnostics = ScanDiagnostics()
     private var readerCount = 0
     private var idleRelease: Job? = null
     val readerVisible: Boolean
@@ -142,14 +143,22 @@ class AppState(application: Application) {
         val vertical = showOverlay && verticalRegion
         scope.launch {
             try {
+                val started = android.os.SystemClock.elapsedRealtime()
+                diagnostics.add("ocr_started")
                 val regions = ocr.recognize(bitmap, region, area, vertical)
+                diagnostics.add("ocr_ms_total", android.os.SystemClock.elapsedRealtime() - started)
+                diagnostics.add("ocr_completed")
                 if (generation != ocrGeneration) return@launch
                 val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
                 if (showOverlay) {
+                    val previous = liveScan
                     liveScan = liveDetection.update(next, manual = !automatic)
                     liveStatus =
                         "${liveScan?.regions?.size ?: 0} live blocks · R1 registers; tap a highlight to consult"
-                    overlayAction?.invoke(liveScan)
+                    if (previous !== liveScan) {
+                        diagnostics.add("overlay_result_updates")
+                        overlayAction?.invoke(liveScan)
+                    }
                 }
                 if (!automatic && consultationRevision.accepts(expectedConsultation))
                     applyScan(next)
@@ -223,6 +232,13 @@ class AppState(application: Application) {
                     definition = "Dictionary unavailable: ${error.message}"
                 }
             }
+    }
+
+    fun movePhrase(delta: Int) {
+        val size = scan?.regions?.size ?: 0
+        if (size == 0) return
+        val next = (selected + delta).coerceIn(0, size - 1)
+        if (next != selected) select(next)
     }
 
     fun move(delta: Int) {
