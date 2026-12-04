@@ -99,3 +99,15 @@ Imported screenshots do not inherit upper-screen regions.
 
 These checks do not prove absence of memory leaks or acceptable temperature on
 physical Thor. Repeat the device resource protocol with the normal APK.
+
+
+## 0.1.6-alpha
+
+Automatic capture compares a bounded area sample before allocating a decoded Bitmap.
+Unchanged frames skip OCR except for a ten-second fallback; captures still hide/restore overlays.
+Native input ownership and one-in-flight processing are unchanged.
+Identical OCR regions keep the existing live snapshot. Diagnostic counters contain no content.
+53 JVM tests, four dictionary tests and four Android 13 instrumentation tests pass before packaging.
+Android tests cover selection scrolling, provider path confinement, reading visibility and real OCR.
+No new OCR engine is included. The manga character-recognition limitations remain.
+Physical Thor stutter, compositor contamination, battery and temperature are not yet proven fixed.
