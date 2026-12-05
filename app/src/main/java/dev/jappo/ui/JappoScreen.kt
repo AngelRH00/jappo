@@ -71,6 +71,7 @@ fun JappoScreen(
         onDispose { if (state.scrollAction === action) state.scrollAction = null }
     }
     BackHandler(settings || state.detail) { if (settings) settings = false else state.back() }
+    BackHandler(state.calibration != null) { state.calibration = null }
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF81D5C6))) {
         Surface(
             Modifier.fillMaxSize()
@@ -81,6 +82,21 @@ fun JappoScreen(
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
             ) {
+                state.calibration?.let { calibration ->
+                    Column(Modifier.fillMaxWidth().padding(8.dp)) {
+                        Text(
+                            "Controls · ${calibration.step+1}/6",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "${calibration.prompt} relative to the screen. Release between steps.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = { state.calibration = null }) {
+                            Text("Cancel calibration")
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { settings = !settings }) {
                         Text(if (settings) "Reader" else "Settings")
@@ -181,6 +197,35 @@ fun JappoScreen(
                             state.readerOrientation = it
                             state.saveSettings()
                         }
+                        Text("Controls", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "No automatic input rotation. Calibrate each position you use.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val rotation =
+                                    context
+                                        .getSystemService(android.view.WindowManager::class.java)
+                                        .defaultDisplay
+                                        .rotation
+                                state.calibration = dev.jappo.domain.ControlCalibration(rotation)
+                            }
+                        ) {
+                            Text("Calibrate controls in this position")
+                        }
+                        TextButton(
+                            onClick = {
+                                state.resetControls(
+                                    context
+                                        .getSystemService(android.view.WindowManager::class.java)
+                                        .defaultDisplay
+                                        .rotation
+                                )
+                            }
+                        ) {
+                            Text("Use original controls in this position")
+                        }
                         ChoiceSetting(
                             "Readings",
                             state.readingMode,
@@ -191,6 +236,16 @@ fun JappoScreen(
                         }
                         Text("Capture", style = MaterialTheme.typography.titleLarge)
                         SettingToggle("Automatic detection", state.auto) { state.setAutomatic(it) }
+                        SettingToggle("Manga page reading order", state.mangaPage) {
+                            state.mangaPage = it
+                            state.saveSettings()
+                            state.invalidateDetection()
+                        }
+                        if (state.mangaPage)
+                            Text(
+                                "Upper rows first, right to left. Complex panels may need a selected area.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         SettingToggle("Recognize lower half only", state.lowerRegion) {
                             state.lowerRegion = it
                             state.saveSettings()

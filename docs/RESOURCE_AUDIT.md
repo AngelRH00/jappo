@@ -122,3 +122,16 @@ Unit tests cover four directional rotations, inverse mapping and duplicate/held-
 UI accessibility confirms separate left Settings and right Actions controls.
 Physical Thor input routing/rotation is still unverified; hardware firmware may remap axes.
 No capture lifecycle changes were made to claim flicker solved. See OVERLAY_CAPTURE_LIMITS.md.
+
+
+## 0.1.8-alpha
+
+61 JVM tests, four dictionary tests and six Android 13 instrumentation tests pass.
+The previous absolute-rotation formula and its self-confirming tests were removed.
+New tests enumerate observed orthogonal bases, wizard source filtering, rejected invalid input,
+profile serialization and manga row ordering. Instrumentation sends six synthetic key/stick
+movements through the real Window.Callback, then checks the saved mappings and preferences.
+The visible calibration button and steps1→3 were also exercised through Android UI/input.
+These remain emulator tests, not proof of Thor firmware behavior.
+No OCR model changes, additional capture work or Android permissions were introduced.
+Overlay flicker and manga character recognition limitations remain unchanged.

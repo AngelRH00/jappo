@@ -59,3 +59,15 @@ Diagnostics include dpad_key_events, last_dpad_key, hat_events and last_hat_x/y.
 The firmware may already rotate input; physical Thor behavior must be checked before declaring mapping correct.
 Kanji reading notice is a small secondary footer. Reader-screen names avoid internal display IDs.
 Automatic highlight flicker remains unresolved; see OVERLAY_CAPTURE_LIMITS.md.
+
+
+## 0.1.8 calibration and manga ordering
+
+Follow docs/CONTROL_CALIBRATION.md in normal and portrait positions.
+Without calibration, original input is restored; no absolute display rotation is applied.
+Calibrate all six movements, verify four directions on each control, rotate and calibrate again.
+Return to the first position and confirm its mapping was retained.
+Cancel a partial recalibration and confirm the old saved profile remains.
+Enable Manga page reading order, select the page area excluding system/browser bars and press R1.
+Verify ordered blocks begin in the upper row and proceed right-to-left. Complex panel layouts
+and text that OCR omitted are not solved by ordering.
