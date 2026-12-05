@@ -5,14 +5,6 @@ data class Direction(val x: Int, val y: Int) {
         get() = if (y != 0) y else x
 }
 
-fun orientedDirection(x: Int, y: Int, rotation: Int): Direction =
-    when (rotation) {
-        1 -> Direction(y, -x)
-        2 -> Direction(-x, -y)
-        3 -> Direction(-y, x)
-        else -> Direction(x, y)
-    }
-
 class DirectionRepeatGate {
     private var last = Direction(0, 0)
     private var lastTime = Long.MIN_VALUE
