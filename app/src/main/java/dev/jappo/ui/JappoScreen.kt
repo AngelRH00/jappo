@@ -37,7 +37,7 @@ fun JappoScreen(
     var about by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var settings by remember { mutableStateOf(false) }
-    var actionsExpanded by remember { mutableStateOf(false) }
+    var actionsExpanded by remember { mutableStateOf(true) }
     var statusExpanded by remember { mutableStateOf(false) }
     var downloadPrompt by remember { mutableStateOf(false) }
     var deletePrompt by remember { mutableStateOf(false) }
@@ -46,6 +46,7 @@ fun JappoScreen(
     val scroll = rememberScrollState()
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { rootFocus.requestFocus() }
+    LaunchedEffect(state.detail) { if (state.detail) actionsExpanded = false }
     val scope = rememberCoroutineScope()
     LaunchedEffect(state.detail, state.tab, settings) { scroll.scrollTo(0) }
     LaunchedEffect(state.status) {
@@ -80,17 +81,19 @@ fun JappoScreen(
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
             ) {
-                if (state.detail && !settings) {
-                    TextButton(
-                        onClick = {
-                            actionsExpanded = !actionsExpanded
-                            if (actionsExpanded) scope.launch { scroll.scrollTo(0) }
-                        },
-                        modifier =
-                            Modifier.align(androidx.compose.ui.Alignment.End).heightIn(min = 40.dp),
-                    ) {
-                        Text(if (actionsExpanded) "Hide actions" else "Actions / Settings")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { settings = !settings }) {
+                        Text(if (settings) "Reader" else "Settings")
                     }
+                    if (!settings)
+                        TextButton(
+                            onClick = {
+                                actionsExpanded = !actionsExpanded
+                                if (actionsExpanded) scope.launch { scroll.scrollTo(0) }
+                            }
+                        ) {
+                            Text(if (actionsExpanded) "Hide actions" else "Actions")
+                        }
                 }
                 if (state.detail && !settings && !edit) {
                     Box(Modifier.fillMaxWidth().weight(0.35f, fill = false)) {
@@ -103,17 +106,7 @@ fun JappoScreen(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (!state.detail || settings || actionsExpanded) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            if (settings)
-                                Text("Jappo", style = MaterialTheme.typography.headlineSmall)
-                            TextButton(onClick = { settings = !settings }) {
-                                Text(if (settings) "Reader" else "Settings")
-                            }
-                        }
+                    if (settings || actionsExpanded) {
                         if (state.status.isNotBlank())
                             Row(Modifier.fillMaxWidth()) {
                                 Text(
@@ -219,21 +212,23 @@ fun JappoScreen(
                             TextButton(onClick = { state.setRegion(null) }) {
                                 Text("Use full screen / lower half")
                             }
-                            SettingToggle(
-                                "Vertical order · one bubble only",
-                                state.verticalRegion,
-                            ) {
+                            SettingToggle("Vertical text · manga", state.verticalRegion) {
                                 state.verticalRegion = it
                                 state.invalidateDetection()
                             }
-                            Text(
-                                "Orders recognized columns right to left. Does not correct misread characters. Avoid selecting several bubbles."
-                            )
+                            Text("Select one speech bubble. Read columns from right to left.")
                         }
 
-                        displays.forEach { (id, name) ->
+                        Text("Reader screen", style = MaterialTheme.typography.titleMedium)
+                        displays.forEachIndexed { index, (id, _) ->
                             OutlinedButton(onClick = { onMove(id) }) {
-                                Text("Move reader to $id · $name")
+                                Text(
+                                    if (id == android.view.Display.DEFAULT_DISPLAY)
+                                        "Move to main screen"
+                                    else
+                                        "Move to secondary screen" +
+                                            if (displays.size > 2) " ${index + 1}" else ""
+                                )
                             }
                         }
                         TextButton(onClick = { about = !about }) { Text("About / Diagnostics") }
@@ -342,14 +337,18 @@ fun JappoScreen(
                                         state.readings.getOrNull(state.wordIndex)?.let {
                                             "${it.surface}【${it.kana}】\nDictionary form: ${it.base}\n\n${state.definition}"
                                         } ?: "Select a word."
-                                    2 ->
-                                        state.kanji +
-                                            "\n\nListed readings are dictionary readings, not a character-by-character contextual inference."
+                                    2 -> state.kanji
                                     else -> state.translated
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
+                        if (state.tab == 2)
+                            Text(
+                                "Dictionary readings; they may differ in this word.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         if (state.tab == 0)
                             Text(
                                 "Translation: Google · machine translation",

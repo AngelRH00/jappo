@@ -111,3 +111,14 @@ Identical OCR regions keep the existing live snapshot. Diagnostic counters conta
 Android tests cover selection scrolling, provider path confinement, reading visibility and real OCR.
 No new OCR engine is included. The manga character-recognition limitations remain.
 Physical Thor stutter, compositor contamination, battery and temperature are not yet proven fixed.
+
+
+## 0.1.7-alpha
+
+56 JVM tests, four dictionary tests and five Android 13 instrumentation tests pass.
+Lint reports zero errors and seven warnings. Instrumentation dispatches both a DPAD key
+and a HAT motion through Window.Callback and verifies the selected phrase changes once.
+Unit tests cover four directional rotations, inverse mapping and duplicate/held-event gating.
+UI accessibility confirms separate left Settings and right Actions controls.
+Physical Thor input routing/rotation is still unverified; hardware firmware may remap axes.
+No capture lifecycle changes were made to claim flicker solved. See OVERLAY_CAPTURE_LIMITS.md.
