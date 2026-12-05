@@ -48,3 +48,14 @@ All device checks are initially UNVERIFIED. Compilation and host tests do not sa
 - Cancel region selection, toggle automatic, stop capture, and deny overlay permission: no lingering selection window.
 - Import a screenshot after selecting a live region: the image must not use that unrelated region.
 - Confirm R1 and touching highlights still commit the consultation, while live OCR alone does not.
+
+
+## 0.1.7 controls and header
+
+Verify Settings left / Actions right remain accessible independently.
+Test D-pad buttons and left stick in each of four rotations; test right-stick tabs/phrase changes.
+One D-pad press must produce one move even if the device emits both key and HAT.
+Diagnostics include dpad_key_events, last_dpad_key, hat_events and last_hat_x/y.
+The firmware may already rotate input; physical Thor behavior must be checked before declaring mapping correct.
+Kanji reading notice is a small secondary footer. Reader-screen names avoid internal display IDs.
+Automatic highlight flicker remains unresolved; see OVERLAY_CAPTURE_LIMITS.md.
