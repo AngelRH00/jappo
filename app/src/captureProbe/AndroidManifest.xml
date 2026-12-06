@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<application>
+<activity android:name="dev.jappo.probe.ProbeActivity" android:exported="true" />
+<service android:name="dev.jappo.probe.ProbeService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+</application></manifest>

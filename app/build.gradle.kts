@@ -22,6 +22,14 @@ android {
             matchingFallbacks += listOf("debug")
         }
     }
+    // Explicit laboratory build only; absent from normal APKs.
+    if (providers.gradleProperty("captureProbe").isPresent) {
+        buildTypes.getByName("debug").applicationIdSuffix = ".captureprobe"
+        sourceSets.getByName("debug") {
+            java.srcDir("src/captureProbe/java")
+            manifest.srcFile("src/captureProbe/AndroidManifest.xml")
+        }
+    }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.15" }
     compileOptions {
