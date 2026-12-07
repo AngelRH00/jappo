@@ -236,6 +236,14 @@ fun JappoScreen(
                         }
                         Text("Capture", style = MaterialTheme.typography.titleLarge)
                         SettingToggle("Automatic detection", state.auto) { state.setAutomatic(it) }
+                        SettingToggle("Steady highlights · experimental", state.steadyHighlights) {
+                            state.steadyHighlights = it
+                            state.steadyHighlightsAction?.invoke()
+                        }
+                        if (state.steadyHighlights)
+                            Text(
+                                "Fainter borders, without numbers. Test recognition before using automatic."
+                            )
                         SettingToggle("Manga page reading order", state.mangaPage) {
                             state.mangaPage = it
                             state.saveSettings()

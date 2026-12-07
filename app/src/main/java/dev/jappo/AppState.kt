@@ -26,6 +26,8 @@ class AppState(application: Application) {
     var captureDisplayId by mutableIntStateOf(-1)
     var immersive by mutableStateOf(prefs.getBoolean("immersive", false))
     var highlights by mutableStateOf(true)
+    var steadyHighlights by mutableStateOf(false)
+    var steadyHighlightsAction: (() -> Unit)? = null
     var overlayDiagnostics by mutableStateOf("No overlay geometry yet")
     var highlightAction: (() -> Unit)? = null
 

@@ -43,10 +43,47 @@ class OverlayController(
 
     private val entries = mutableListOf<Entry>()
     private var suspended = false
+    private var mask: dev.jappo.domain.HighlightMask? = null
+    private var boxes: List<dev.jappo.domain.PixelRect> = emptyList()
+    var compensated = false
+        private set
+
+    fun setCompensated(value: Boolean) {
+        if (value != compensated) {
+            clear()
+            compensated = value
+        }
+    }
+
+    fun captureMask(): dev.jappo.domain.HighlightMask? {
+        if (!compensated || entries.isEmpty()) return null
+        check(!suspended && entries.size == boxes.size) { "Highlight layout not ready" }
+        entries.forEachIndexed { index, entry ->
+            val position = IntArray(2)
+            entry.view.getLocationOnScreen(position)
+            val box = boxes[index]
+            check((entry.view.background as? HighlightDrawable)?.hasDrawn == true) {
+                "Highlight raster is not drawn yet"
+            }
+            check(
+                entry.view.isAttachedToWindow &&
+                    entry.view.visibility == View.VISIBLE &&
+                    position[0] == box.left &&
+                    position[1] == box.top &&
+                    entry.view.width == box.right - box.left &&
+                    entry.view.height == box.bottom - box.top
+            ) {
+                "Highlight geometry differs from capture mask"
+            }
+        }
+        return mask
+    }
 
     fun clear() {
         entries.forEach { runCatching { manager.removeView(it.view) } }
         entries.clear()
+        mask = null
+        boxes = emptyList()
         suspended = false
     }
 
@@ -125,6 +162,19 @@ class OverlayController(
                         }
                 }
                 .take(60)
+        val nextBoxes =
+            lines.map { (_, _, box) ->
+                dev.jappo.domain.PixelRect(
+                    box.left.toInt(),
+                    box.top.toInt(),
+                    box.left.toInt() + (box.right - box.left).toInt().coerceAtLeast(24),
+                    box.top.toInt() + (box.bottom - box.top).toInt().coerceAtLeast(24),
+                )
+            }
+        if (compensated && (mask == null || boxes != nextBoxes)) {
+            mask = dev.jappo.domain.HighlightMask(scan.width, scan.height, nextBoxes)
+        }
+        boxes = nextBoxes
         while (entries.size > lines.size) {
             val last = entries.removeAt(entries.lastIndex)
             runCatching { manager.removeView(last.view) }
@@ -136,7 +186,11 @@ class OverlayController(
             entry.index = index
             val view = entry.view
             val label = windowContext.getString(dev.jappo.R.string.region_number, index + 1)
-            if (view.text.toString() != label) view.text = label
+            val shownLabel = if (compensated) "" else label
+            if (view.text.toString() != shownLabel) view.text = shownLabel
+            if (compensated)
+                view.background =
+                    HighlightDrawable(mask!!.parts[slot], boxes[slot].left, boxes[slot].top)
             view.contentDescription = text
             val params =
                 WindowManager.LayoutParams(

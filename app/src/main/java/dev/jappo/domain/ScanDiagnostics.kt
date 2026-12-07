@@ -29,6 +29,12 @@ class FrameChangeGate {
     private var lastRecognition = 0L
     private var key = ""
 
+    fun reset() {
+        previous = null
+        lastRecognition = 0
+        key = ""
+    }
+
     fun shouldRecognize(sample: IntArray, context: String, now: Long, manual: Boolean): Boolean {
         val old = previous
         val changed =
