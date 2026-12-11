@@ -41,6 +41,28 @@ class MangaFollowTest {
     }
 
     @Test
+    fun joinsDespiteAnInterveningPanelAndTinyBoxOverlap() {
+        val right = block(line("右", 90f, 10f))
+        val elsewhere = block(line("別", 85f, 180f))
+        val left = block(line("左", 73f, 11f))
+        assertEquals(
+            listOf("右\n左", "別"),
+            mangaReadingOrder(listOf(right, elsewhere, left)).map { it.text },
+        )
+    }
+
+    @Test
+    fun shortGlyphContinuesTheAlignedColumnButNotUnrelatedText() {
+        val head = block(line("遊び", 90f, 10f))
+        val tail = block(line("で", 90f, 72f, 16f))
+        val separate = block(line("音", 89f, 120f, 19f))
+        assertEquals(
+            listOf("遊びで", "音"),
+            mangaReadingOrder(listOf(tail, separate, head)).map { it.text },
+        )
+    }
+
+    @Test
     fun keepsHorizontalAndEmptyResultsSafe() {
         val horizontal = TextLine("横", Box(4f, 4f, 80f, 24f))
         val original = block(horizontal)
