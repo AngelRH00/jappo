@@ -38,6 +38,42 @@ class AppState(application: Application) {
 
     var busy by mutableStateOf(false)
     var auto by mutableStateOf(false)
+    var followLiveReader by mutableStateOf(prefs.getBoolean("followLiveReader", false))
+        private set
+
+    private var followJob: Job? = null
+
+    fun updateFollowLiveReader(enabled: Boolean) {
+        followLiveReader = enabled
+        prefs.edit().putBoolean("followLiveReader", enabled).apply()
+        followJob?.cancel()
+        consultationRevision.change()
+        if (enabled && auto) liveScan?.let { scheduleFollow(it, consultationVersion) }
+    }
+
+    private fun scheduleFollow(snapshot: Scan, version: Long) {
+        followJob?.cancel()
+        if (snapshot.regions.isEmpty()) return
+        followJob =
+            scope.launch {
+                // Unchanged frames are intentionally not sent to OCR a second time.
+                delay(450)
+                if (
+                    !auto ||
+                        !followLiveReader ||
+                        liveScan !== snapshot ||
+                        !consultationRevision.accepts(version)
+                )
+                    return@launch
+                val previous = scan?.takeIf { detail }?.regions?.getOrNull(selected)
+                val index = followRegionIndex(snapshot.regions, previous)
+                if (index < 0) return@launch
+                val updated = snapshot.regions[index].text != text || !detail
+                scan = snapshot
+                if (updated) select(index) else selected = index
+            }
+    }
+
     var lowerRegion by mutableStateOf(prefs.getBoolean("lowerRegion", false))
     var scan by mutableStateOf<Scan?>(null)
     var liveScan by mutableStateOf<Scan?>(null)
@@ -88,6 +124,7 @@ class AppState(application: Application) {
 
     fun invalidateDetection() {
         ocrGeneration++
+        followJob?.cancel()
         liveDetection.clear()
         liveScan = null
         liveStatus = "Waiting for a new frame"
@@ -143,7 +180,12 @@ class AppState(application: Application) {
     }
 
     fun capture() {
-        captureAction?.invoke() ?: run { status = "Start screen capture first." }
+        val action = captureAction
+        if (action == null) status = "Start screen capture first."
+        else {
+            consultationRevision.change()
+            action()
+        }
     }
 
     val consultationVersion: Long
@@ -169,7 +211,7 @@ class AppState(application: Application) {
             try {
                 val started = android.os.SystemClock.elapsedRealtime()
                 diagnostics.add("ocr_started")
-                val recognized = ocr.recognize(bitmap, region, area, vertical)
+                val recognized = ocr.recognize(bitmap, region, area, vertical, manga)
                 val regions = if (manga) mangaReadingOrder(recognized) else recognized
                 diagnostics.add("ocr_ms_total", android.os.SystemClock.elapsedRealtime() - started)
                 diagnostics.add("ocr_completed")
@@ -183,6 +225,16 @@ class AppState(application: Application) {
                     if (previous !== liveScan) {
                         diagnostics.add("overlay_result_updates")
                         overlayAction?.invoke(liveScan)
+                        followJob?.cancel()
+                    }
+                    if (
+                        automatic &&
+                            auto &&
+                            followLiveReader &&
+                            consultationRevision.accepts(expectedConsultation) &&
+                            (previous !== liveScan || followJob == null)
+                    ) {
+                        liveScan?.let { scheduleFollow(it, expectedConsultation) }
                     }
                 }
                 if (!automatic && consultationRevision.accepts(expectedConsultation))

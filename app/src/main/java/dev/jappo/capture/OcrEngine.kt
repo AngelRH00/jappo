@@ -21,6 +21,7 @@ class OcrEngine {
         lowerRegion: Boolean,
         region: OcrRegion? = null,
         vertical: Boolean = false,
+        manga: Boolean = false,
     ): List<TextRegion> =
         withContext(Dispatchers.Default) {
             val area =
@@ -84,6 +85,11 @@ class OcrEngine {
                                     block.lines.mapNotNull { line ->
                                         line.boundingBox?.let { box(it) }
                                     },
+                                    if (manga)
+                                        block.lines.mapNotNull { line ->
+                                            line.boundingBox?.let { TextLine(line.text, box(it)) }
+                                        }
+                                    else emptyList(),
                                 )
                             }
                         }

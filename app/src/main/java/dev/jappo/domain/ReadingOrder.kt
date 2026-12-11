@@ -2,7 +2,7 @@ package dev.jappo.domain
 
 fun mangaReadingOrder(regions: List<TextRegion>): List<TextRegion> {
     val pending =
-        regions
+        mangaBlocks(regions)
             .sortedWith(compareBy<TextRegion> { it.box.top }.thenByDescending { it.box.right })
             .toMutableList()
     val ordered = mutableListOf<TextRegion>()

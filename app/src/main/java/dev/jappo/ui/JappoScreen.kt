@@ -236,6 +236,9 @@ fun JappoScreen(
                         }
                         Text("Capture", style = MaterialTheme.typography.titleLarge)
                         SettingToggle("Automatic detection", state.auto) { state.setAutomatic(it) }
+                        SettingToggle("Automatically update lower reader", state.followLiveReader) {
+                            state.updateFollowLiveReader(it)
+                        }
                         SettingToggle("Steady highlights · experimental", state.steadyHighlights) {
                             state.steadyHighlights = it
                             state.steadyHighlightsAction?.invoke()
@@ -251,7 +254,7 @@ fun JappoScreen(
                         }
                         if (state.mangaPage)
                             Text(
-                                "Upper rows first, right to left. Complex panels may need a selected area.",
+                                "Vertical columns read right to left. Complex panels may need a selected area.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         SettingToggle("Recognize lower half only", state.lowerRegion) {
