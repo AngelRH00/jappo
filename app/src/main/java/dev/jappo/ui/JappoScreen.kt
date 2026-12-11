@@ -257,6 +257,10 @@ fun JappoScreen(
                                 "Vertical columns read right to left. Complex panels may need a selected area.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                        if (state.mangaPage && state.mangaRefinementAvailable)
+                            SettingToggle("Refine manga text on selection", state.mangaRefinement) {
+                                state.updateMangaRefinement(it)
+                            }
                         SettingToggle("Recognize lower half only", state.lowerRegion) {
                             state.lowerRegion = it
                             state.saveSettings()
@@ -371,6 +375,8 @@ fun JappoScreen(
                             )
                         }
                     } else if (state.detail) {
+                        if (state.refining)
+                            Text("Refining manga text…", style = MaterialTheme.typography.bodySmall)
                         if (edit) {
                             OutlinedTextField(
                                 value = state.text,
@@ -393,7 +399,14 @@ fun JappoScreen(
                                 ) {
                                     Text("Copy")
                                 }
-                                TextButton(onClick = { edit = true }) { Text("Correct OCR") }
+                                TextButton(
+                                    onClick = {
+                                        state.cancelRefinement()
+                                        edit = true
+                                    }
+                                ) {
+                                    Text("Correct OCR")
+                                }
                             }
                         }
                         SelectionContainer {

@@ -30,6 +30,9 @@ android {
             manifest.srcFile("src/captureProbe/AndroidManifest.xml")
         }
     }
+    providers.gradleProperty("mangaOcrAssets").orNull?.let {
+        sourceSets.getByName("main").assets.srcDir(it)
+    }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.15" }
     compileOptions {
@@ -45,6 +48,9 @@ android {
 }
 
 dependencies {
+    val ortAar = providers.gradleProperty("mangaOcrRuntimeAar").orNull
+    if (ortAar != null) implementation(files(ortAar))
+    else implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3")

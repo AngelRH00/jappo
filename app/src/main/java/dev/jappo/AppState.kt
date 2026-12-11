@@ -12,6 +12,91 @@ class AppState(application: Application) {
     private val prefs = application.getSharedPreferences("settings", 0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ocr = OcrEngine()
+    private val mangaRefiner = dev.jappo.capture.MangaRefiner(application)
+    val mangaRefinementAvailable
+        get() = mangaRefiner.available
+
+    var mangaRefinement by mutableStateOf(prefs.getBoolean("mangaRefinement", true))
+        private set
+
+    var refining by mutableStateOf(false)
+        private set
+
+    private var refineJob: Job? = null
+    private val crops = linkedMapOf<Long, Map<Int, ByteArray>>()
+    private val refined = linkedMapOf<Pair<Long, Int>, String>()
+
+    fun updateMangaRefinement(enabled: Boolean) {
+        mangaRefinement = enabled
+        prefs.edit().putBoolean("mangaRefinement", enabled).apply()
+        cancelRefinement()
+        if (!enabled) {
+            crops.clear()
+            refined.clear()
+            scope.launch { mangaRefiner.release() }
+        }
+        invalidateDetection()
+    }
+
+    fun cancelRefinement() {
+        refineJob?.cancel()
+        refining = false
+    }
+
+    private fun refine(snapshot: Scan, index: Int, original: String) {
+        val inputs = crops[snapshot.id] ?: return
+        val version = consultationVersion
+        fun valid() =
+            detail &&
+                scan === snapshot &&
+                selected == index &&
+                consultationRevision.accepts(version) &&
+                mangaPage &&
+                mangaRefinement
+        refining = index in inputs && (snapshot.id to index) !in refined
+        refineJob =
+            scope.launch {
+                try {
+                    for (i in listOf(index, index + 1)) {
+                        if (!valid()) break
+                        val input = inputs[i] ?: continue
+                        val key = snapshot.id to i
+                        val source = snapshot.regions[i].text
+                        val candidate =
+                            refined[key]
+                                ?: mangaRefiner
+                                    .recognize(input)
+                                    .let {
+                                        if (
+                                            it.isNotBlank() &&
+                                                it.length in
+                                                    (source.length / 2)..(source.length * 2)
+                                        )
+                                            it
+                                        else source
+                                    }
+                                    .also {
+                                        if (refined.size >= 80) refined.remove(refined.keys.first())
+                                        refined[key] = it
+                                    }
+                        if (i == index && valid()) {
+                            refining = false
+                            if (text == original && text != candidate) {
+                                text = candidate
+                                analyze()
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    diagnostics.add("manga_refine_failed")
+                } finally {
+                    if (valid()) refining = false
+                }
+            }
+    }
+
     val diagnostics = ScanDiagnostics()
     private var readerCount = 0
     private var idleRelease: Job? = null
@@ -66,11 +151,22 @@ class AppState(application: Application) {
                 )
                     return@launch
                 val previous = scan?.takeIf { detail }?.regions?.getOrNull(selected)
-                val index = followRegionIndex(snapshot.regions, previous)
+                val normal = followRegionIndex(snapshot.regions, previous)
+                val eligible = crops[snapshot.id]
+                val index =
+                    if (eligible.isNullOrEmpty() || normal in eligible) normal
+                    else eligible.keys.first()
                 if (index < 0) return@launch
                 val updated = snapshot.regions[index].text != text || !detail
                 scan = snapshot
-                if (updated) select(index) else selected = index
+                if (updated) select(index)
+                else {
+                    selected = index
+                    if (mangaPage && mangaRefinement) {
+                        cancelRefinement()
+                        refine(snapshot, index, text)
+                    }
+                }
             }
     }
 
@@ -125,6 +221,7 @@ class AppState(application: Application) {
     fun invalidateDetection() {
         ocrGeneration++
         followJob?.cancel()
+        cancelRefinement()
         liveDetection.clear()
         liveScan = null
         liveStatus = "Waiting for a new frame"
@@ -184,6 +281,7 @@ class AppState(application: Application) {
         if (action == null) status = "Start screen capture first."
         else {
             consultationRevision.change()
+            cancelRefinement()
             action()
         }
     }
@@ -217,6 +315,22 @@ class AppState(application: Application) {
                 diagnostics.add("ocr_completed")
                 if (generation != ocrGeneration) return@launch
                 val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
+                if (
+                    manga &&
+                        mangaRefinement &&
+                        mangaRefinementAvailable &&
+                        (!automatic || liveScan?.regions != regions)
+                ) {
+                    val inputs =
+                        withContext(Dispatchers.Default) {
+                            dev.jappo.capture.MangaRefiner.crops(bitmap, regions)
+                        }
+                    if (generation != ocrGeneration) return@launch
+                    crops[next.id] = inputs
+                    val retained = setOf(next.id, scan?.id, liveScan?.id)
+                    crops.keys.retainAll(retained)
+                    refined.keys.retainAll { it.first in retained }
+                }
                 if (showOverlay) {
                     val previous = liveScan
                     liveScan = liveDetection.update(next, manual = !automatic)
@@ -251,6 +365,7 @@ class AppState(application: Application) {
 
     private fun applyScan(value: Scan) {
         consultationRevision.change()
+        cancelRefinement()
         lookupJob?.cancel()
         wordJob?.cancel()
         scan = value
@@ -262,11 +377,15 @@ class AppState(application: Application) {
     fun select(index: Int) {
         val region = scan?.regions?.getOrNull(index) ?: return
         consultationRevision.change()
+        cancelRefinement()
         selected = index
         detail = true
-        text = region.text
+        val snapshot = scan ?: return
+        val canRefine = mangaPage && mangaRefinement && mangaRefinementAvailable
+        text = if (canRefine) refined[snapshot.id to index] ?: region.text else region.text
         tab = 0
         analyze()
+        if (canRefine) refine(snapshot, index, region.text)
     }
 
     fun analyze() {
@@ -328,6 +447,7 @@ class AppState(application: Application) {
     fun back(): Boolean {
         if (!detail) return false
         consultationRevision.change()
+        cancelRefinement()
         detail = false
         lookupJob?.cancel()
         wordJob?.cancel()
@@ -383,13 +503,19 @@ class AppState(application: Application) {
         if (readerCount == 0) {
             lookupJob?.cancel()
             wordJob?.cancel()
+            cancelRefinement()
+            crops.clear()
+            refined.clear()
         }
         scope.launch {
             try {
                 try {
                     ocr.release()
                 } finally {
-                    if (readerCount == 0) language.release()
+                    if (readerCount == 0) {
+                        mangaRefiner.release()
+                        language.release()
+                    }
                 }
             } catch (error: Exception) {
                 status = "Resource release failed: ${error.message}"
