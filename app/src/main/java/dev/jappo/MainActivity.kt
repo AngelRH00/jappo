@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val bindings = dev.jappo.input.ControllerBindings()
     private val media by lazy { dev.jappo.input.MediaKeyDispatcher(this) }
     private var lastAxis = 0L
+    private val navigationGate = dev.jappo.domain.DirectionRepeatGate()
     private var imageImport: Job? = null
     private val capturePermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -118,6 +119,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         )
+        val activityCallback = window.callback
+        window.callback =
+            object : android.view.Window.Callback by activityCallback {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                    handleControllerKey(event) || activityCallback.dispatchKeyEvent(event)
+
+                override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+                    if (
+                        event.action == MotionEvent.ACTION_MOVE &&
+                            (event.isFromSource(InputDevice.SOURCE_JOYSTICK) ||
+                                event.isFromSource(InputDevice.SOURCE_DPAD))
+                    )
+                        onGenericMotionEvent(event)
+                    else activityCallback.dispatchGenericMotionEvent(event)
+            }
         setContent {
             val captured =
                 androidx.compose.runtime
@@ -242,11 +258,12 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        handleControllerKey(event) || super.onKeyDown(keyCode, event)
-
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
-        handleControllerKey(event) || super.onKeyUp(keyCode, event)
+    private fun navigateDirection(x: Int, y: Int) {
+        val direction =
+            dev.jappo.domain.orientedDirection(x, y, windowManager.defaultDisplay.rotation)
+        if (navigationGate.accept(direction, SystemClock.elapsedRealtime()))
+            state.move(direction.step)
+    }
 
     private fun handleControllerKey(event: KeyEvent): Boolean {
         val controller =
@@ -254,7 +271,23 @@ class MainActivity : ComponentActivity() {
                 event.source and InputDevice.SOURCE_DPAD == InputDevice.SOURCE_DPAD ||
                 event.device?.sources?.and(InputDevice.SOURCE_JOYSTICK) ==
                     InputDevice.SOURCE_JOYSTICK
-        if (!controller) return false
+        val dpad =
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> 0 to -1
+                KeyEvent.KEYCODE_DPAD_DOWN -> 0 to 1
+                KeyEvent.KEYCODE_DPAD_LEFT -> -1 to 0
+                KeyEvent.KEYCODE_DPAD_RIGHT -> 1 to 0
+                else -> null
+            }
+        if (!controller && dpad == null) return false
+        if (dpad != null) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                state.diagnostics.add("dpad_key_events")
+                state.diagnostics.set("last_dpad_key", event.keyCode.toLong())
+                navigateDirection(dpad.first, dpad.second)
+            }
+            return true
+        }
         val action = bindings.action(event.keyCode) ?: return false
         if (
             event.action == KeyEvent.ACTION_DOWN &&
@@ -286,7 +319,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (
-            event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK ||
+            (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) &&
+                !event.isFromSource(InputDevice.SOURCE_DPAD)) ||
                 event.action != MotionEvent.ACTION_MOVE
         )
             return super.onGenericMotionEvent(event)
@@ -296,15 +330,27 @@ class MainActivity : ComponentActivity() {
             event.getAxisValue(id).let {
                 if (kotlin.math.abs(it) > 0.55f) if (it > 0) 1 else -1 else 0
             }
-        val left = axis(MotionEvent.AXIS_Y).takeIf { it != 0 } ?: axis(MotionEvent.AXIS_X)
-        val rightX = axis(MotionEvent.AXIS_Z)
-        val rightY = axis(MotionEvent.AXIS_RZ)
-        if (left != 0) state.move(left)
-        if (rightX != 0) state.tab = wrapIndex(state.tab, rightX, 3)
-        if (rightY != 0) state.scrollAction?.invoke(rightY)
-        if (left != 0 || rightX != 0 || rightY != 0) {
+        val hatX = axis(MotionEvent.AXIS_HAT_X)
+        val hatY = axis(MotionEvent.AXIS_HAT_Y)
+        val leftX = if (hatX != 0 || hatY != 0) hatX else axis(MotionEvent.AXIS_X)
+        val leftY = if (hatX != 0 || hatY != 0) hatY else axis(MotionEvent.AXIS_Y)
+        val right =
+            dev.jappo.domain.orientedDirection(
+                axis(MotionEvent.AXIS_Z),
+                axis(MotionEvent.AXIS_RZ),
+                windowManager.defaultDisplay.rotation,
+            )
+        if (leftX != 0 || leftY != 0) navigateDirection(leftX, leftY)
+        if (right.x != 0) state.tab = wrapIndex(state.tab, right.x, 3)
+        if (right.y != 0) state.scrollAction?.invoke(right.y)
+        if (hatX != 0 || hatY != 0) {
+            state.diagnostics.add("hat_events")
+            state.diagnostics.set("last_hat_x", hatX.toLong())
+            state.diagnostics.set("last_hat_y", hatY.toLong())
+        }
+        if (leftX != 0 || leftY != 0 || right.step != 0) {
             lastAxis = now
-            state.inputStatus = "Sticks: left=$left right=$rightX,$rightY"
+            state.inputStatus = "Directions: left=$leftX,$leftY right=${right.x},${right.y}"
         }
         return true
     }
