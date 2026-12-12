@@ -46,6 +46,26 @@ class AppState(application: Application) {
                 if (it == "system") "follow" else it
             }
         )
+    var calibration by mutableStateOf<ControlCalibration?>(null)
+    val controlProfiles =
+        mutableStateMapOf<Int, ControlProfile>().apply {
+            for (rotation in 0..3) ControlProfile.decode(
+                    prefs.getString("controls_$rotation", null)
+                )
+                ?.let { put(rotation, it) }
+        }
+
+    fun resetControls(rotation: Int) {
+        controlProfiles.remove(rotation)
+        prefs.edit().remove("controls_$rotation").apply()
+    }
+
+    fun storeControls(rotation: Int, profile: ControlProfile) {
+        controlProfiles[rotation] = profile
+        prefs.edit().putString("controls_$rotation", profile.encode()).apply()
+    }
+
+    var mangaPage by mutableStateOf(prefs.getBoolean("mangaPage", false))
     var ocrRegion by mutableStateOf<OcrRegion?>(null)
     var verticalRegion by mutableStateOf(false)
     var selectingRegion by mutableStateOf(false)
@@ -105,6 +125,7 @@ class AppState(application: Application) {
         prefs
             .edit()
             .putString("orientation", readerOrientation)
+            .putBoolean("mangaPage", mangaPage)
             .putString("readingMode", readingMode)
             .putBoolean("immersive", immersive)
             .putBoolean("lowerRegion", lowerRegion)
@@ -141,11 +162,13 @@ class AppState(application: Application) {
         val region = lowerRegion
         val area = if (showOverlay) ocrRegion else null
         val vertical = showOverlay && verticalRegion
+        val manga = mangaPage
         scope.launch {
             try {
                 val started = android.os.SystemClock.elapsedRealtime()
                 diagnostics.add("ocr_started")
-                val regions = ocr.recognize(bitmap, region, area, vertical)
+                val recognized = ocr.recognize(bitmap, region, area, vertical)
+                val regions = if (manga) mangaReadingOrder(recognized) else recognized
                 diagnostics.add("ocr_ms_total", android.os.SystemClock.elapsedRealtime() - started)
                 diagnostics.add("ocr_completed")
                 if (generation != ocrGeneration) return@launch

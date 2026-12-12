@@ -258,9 +258,40 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun navigateDirection(x: Int, y: Int) {
-        val direction =
-            dev.jappo.domain.orientedDirection(x, y, windowManager.defaultDisplay.rotation)
+    private fun calibratedDirection(source: String, x: Int, y: Int): dev.jappo.domain.Direction {
+        val rotation = windowManager.defaultDisplay.rotation
+        val profile = state.controlProfiles[rotation]
+        val basis =
+            when (source) {
+                "left" -> profile?.left
+                "right" -> profile?.right
+                else -> profile?.dpad
+            }
+        return basis?.map(x, y) ?: dev.jappo.domain.Direction(x, y)
+    }
+
+    private fun collectCalibration(source: String, x: Int, y: Int): Boolean {
+        val current = state.calibration ?: return false
+        if (current.rotation != windowManager.defaultDisplay.rotation) {
+            state.calibration = null
+            state.status = "Position changed. Start calibration again."
+            return true
+        }
+        val next = current.accept(source, dev.jappo.domain.Direction(x, y))
+        val profile = next.profile()
+        if (profile != null) {
+            state.storeControls(next.rotation, profile)
+            state.calibration = null
+            state.status = "Controls saved for this position."
+            lastAxis = SystemClock.elapsedRealtime()
+        } else state.calibration = next
+        return true
+    }
+
+    private fun navigateDirection(source: String, x: Int, y: Int) {
+        val profile = state.controlProfiles[windowManager.defaultDisplay.rotation]
+        if (source in listOf("key", "hat") && profile != null && profile.route != source) return
+        val direction = calibratedDirection(source, x, y)
         if (navigationGate.accept(direction, SystemClock.elapsedRealtime()))
             state.move(direction.step)
     }
@@ -284,8 +315,14 @@ class MainActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 state.diagnostics.add("dpad_key_events")
                 state.diagnostics.set("last_dpad_key", event.keyCode.toLong())
-                navigateDirection(dpad.first, dpad.second)
+                if (!collectCalibration("key", dpad.first, dpad.second))
+                    navigateDirection("key", dpad.first, dpad.second)
             }
+            return true
+        }
+        if (state.calibration != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B && event.action == KeyEvent.ACTION_DOWN)
+                state.calibration = null
             return true
         }
         val action = bindings.action(event.keyCode) ?: return false
@@ -334,13 +371,17 @@ class MainActivity : ComponentActivity() {
         val hatY = axis(MotionEvent.AXIS_HAT_Y)
         val leftX = if (hatX != 0 || hatY != 0) hatX else axis(MotionEvent.AXIS_X)
         val leftY = if (hatX != 0 || hatY != 0) hatY else axis(MotionEvent.AXIS_Y)
-        val right =
-            dev.jappo.domain.orientedDirection(
-                axis(MotionEvent.AXIS_Z),
-                axis(MotionEvent.AXIS_RZ),
-                windowManager.defaultDisplay.rotation,
-            )
-        if (leftX != 0 || leftY != 0) navigateDirection(leftX, leftY)
+        val rawRightX = axis(MotionEvent.AXIS_Z)
+        val rawRightY = axis(MotionEvent.AXIS_RZ)
+        if (state.calibration != null) {
+            collectCalibration("hat", hatX, hatY)
+            collectCalibration("left", axis(MotionEvent.AXIS_X), axis(MotionEvent.AXIS_Y))
+            collectCalibration("right", rawRightX, rawRightY)
+            return true
+        }
+        val right = calibratedDirection("right", rawRightX, rawRightY)
+        if (leftX != 0 || leftY != 0)
+            navigateDirection(if (hatX != 0 || hatY != 0) "hat" else "left", leftX, leftY)
         if (right.x != 0) state.tab = wrapIndex(state.tab, right.x, 3)
         if (right.y != 0) state.scrollAction?.invoke(right.y)
         if (hatX != 0 || hatY != 0) {

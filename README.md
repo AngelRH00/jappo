@@ -4,7 +4,7 @@ Android Japanese reading companion for capturable screen content: video, games a
 
 ## Current alpha
 
-Build-verified APK (not device-validated): `dist/jappo-0.1.7-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
+Build-verified APK (not device-validated): `dist/jappo-0.1.8-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
 
 ## Build
 
@@ -115,3 +115,5 @@ Physical alignment and immersive/touch behavior remain UNVERIFIED until retested
 Diagnostic export and physical automatic-mode test protocol: docs/AUTOMATIC_DIAGNOSTICS.md. No capture content is included in exported reports.
 
 0.1.7 separates Settings/Actions, rotates directional controls and handles D-pad keys/HAT before UI focus. Physical Thor mapping remains to verify. Overlay flicker investigation: docs/OVERLAY_CAPTURE_LIMITS.md (not fixed).
+
+0.1.8 removes absolute input rotation. Settings offers six-step control calibration per position (original input when uncalibrated) and Manga page reading order. See docs/CONTROL_CALIBRATION.md. Previous 0.1.7 physical input assumptions were invalid on Thor.
