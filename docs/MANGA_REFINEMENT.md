@@ -14,3 +14,16 @@ The reader shows ML Kit text immediately, refines the active eligible region, th
 warms the next one. Native inference uses one serial queue; stale selections cannot
 apply results. The snapshot cache retains bounded grayscale thumbnails in memory.
 A private, locally supplied fixture is required for MangaRefinementTest.
+
+## Horizontal dialogue recognition
+For normal-mode PaddleOCR, add paddle-dialogue/inference.onnx and
+paddle-dialogue/dict.txt to the same external asset root. Use the official
+PaddlePaddle/PP-OCRv5_mobile_rec_onnx export at ed152b8b495f84de93cda5709d768548a9127622.
+Write the PostProcess.character_dict from inference.yml as one UTF-8 entry per
+line, preserving whitespace. SHA-256:
+- inference.onnx: da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092
+- dict.txt: d1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b
+
+ML Kit supplies line geometry; PaddleOCR reads horizontal lines locally with
+padding. Builds without the model, vertical regions, and manga keep the
+existing recognizer paths. Verify upstream notices before distribution.

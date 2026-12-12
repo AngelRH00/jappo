@@ -28,7 +28,11 @@ class OcrEvaluationTest {
         )
         val original = BitmapFactory.decodeFile(source.path)
         assertNotNull(original)
-        val engine = OcrEngine()
+        val engine =
+            OcrEngine(
+                if (InstrumentationRegistry.getArguments().getString("paddle") == "true") context
+                else null
+            )
         val output = JSONArray()
         suspend fun evaluate(
             name: String,

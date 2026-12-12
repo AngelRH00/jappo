@@ -11,7 +11,7 @@ import kotlinx.coroutines.*
 class AppState(application: Application) {
     private val prefs = application.getSharedPreferences("settings", 0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val ocr = OcrEngine()
+    private val ocr = OcrEngine(application)
     private val mangaRefiner = dev.jappo.capture.MangaRefiner(application)
     val mangaRefinementAvailable
         get() = mangaRefiner.available
