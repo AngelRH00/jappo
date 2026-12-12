@@ -1,0 +1,4 @@
+PaddleOCR PP-OCRv5 Mobile: Apache-2.0; https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx
+Manga OCR: Apache-2.0; https://huggingface.co/kha-white/manga-ocr-base; quantized ONNX conversion by onnx-community.
+Model sources and hashes: docs/MANGA_REFINEMENT.md.
+Microsoft ONNX Runtime 1.23.2: MIT; bundled third-party notices in OCR-NOTICES.txt.

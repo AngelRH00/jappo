@@ -1,10 +1,10 @@
 # Jappo
 
-Android Japanese reading companion for capturable screen content: video, games and reading apps. The primary validation device is AYN Thor (Android 13); there is no emulator-specific dependency. This is an **experimental alpha**, not a verified device compatibility claim.
+Android companion for reading Japanese in games, manga, video and other capturable content. The primary validation device is the AYN Thor (Android 13).
 
-## Current alpha
+## Jappo 1.0
 
-Build-verified APK (not device-validated): `dist/jappo-0.1.8-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
+Download the APK from [GitHub Releases](https://github.com/AngelRH00/jappo/releases). The APK retains the existing signing identity for in-place upgrades; it is not a Play Store build. See the [validation notes](docs/VALIDATION.md) for historical test coverage.
 
 ## Build
 
