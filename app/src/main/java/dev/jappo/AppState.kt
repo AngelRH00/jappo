@@ -111,7 +111,7 @@ class AppState(application: Application) {
     var captureDisplayId by mutableIntStateOf(-1)
     var immersive by mutableStateOf(prefs.getBoolean("immersive", false))
     var highlights by mutableStateOf(true)
-    var steadyHighlights by mutableStateOf(false)
+    var steadyHighlights by mutableStateOf(prefs.getBoolean("steadyHighlights", true))
     var steadyHighlightsAction: (() -> Unit)? = null
     var overlayDiagnostics by mutableStateOf("No overlay geometry yet")
     var highlightAction: (() -> Unit)? = null
@@ -262,6 +262,7 @@ class AppState(application: Application) {
             .edit()
             .putString("orientation", readerOrientation)
             .putBoolean("mangaPage", mangaPage)
+            .putBoolean("steadyHighlights", steadyHighlights)
             .putString("readingMode", readingMode)
             .putBoolean("immersive", immersive)
             .putBoolean("lowerRegion", lowerRegion)

@@ -1,11 +1,11 @@
-# Steady highlights — 0.1.9-experimental
+# Steady highlights
 
 ## Status
 
-Experimental, opt-in and not persisted across process restarts. Not a verified Thor
-fix, not a thermal/stutter fix, and not a new manga OCR model. No public release yet.
+Enabled by default and persisted across restarts. Verified on the AYN Thor in
+Nekopara with automatic OCR; not a thermal or frame-rate guarantee.
 
-Settings → Capture → Steady highlights · experimental.
+Settings → Capture → Steady highlights.
 Start capture normally. Keep highlights enabled; manual R1 and automatic both use
 the compensated path. Disable this option to return to the previous hide/capture
 behavior. Borders become fainter (64/255 cyan), square, two physical pixels wide,
@@ -20,14 +20,14 @@ are retained. Calibration and reading order are unchanged.
 - HighlightDrawable has no opaque labels, rounded edges or antialiasing. It draws the
   same integer rectangles used by the decoder.
 - Capture requests retain an immutable mask. Rendering/geometry is checked after
-  two Choreographer callbacks; views are NOT hidden on this experimental path.
+  two Choreographer callbacks; views are NOT hidden on this path.
 - Toggling highlights/mode or stopping automatic invalidates in-flight requests.
   Rotation invalidates geometry and capture as before.
 - Buffers are drained before surface attachment. Compensated frames older than
   attachment (or with unknown/zero timestamps) are rejected. This relies on a
   monotonic virtual-display timestamp domain; unsupported firmware may time out.
   Geometry/draw-readiness failures and capture timeouts stop automatic rather than
-  keep retrying invalid compensation. The user can disable the experimental option.
+  keep retrying invalid compensation. The user can disable Steady highlights.
 - Compensation happens before grayscale change sampling AND before OCR.
   Full decoded bitmaps are only allocated when recognition is needed.
   Correction traverses only owned border pixels, using a row buffer and LUTs.
@@ -51,10 +51,10 @@ The earlier MediaProjection probe validates uniform translucent pixel recovery o
 Android13. The new Android bitmap/ML Kit tests validate the production renderer and
 correction math, NOT complete two-display automatic capture under moving content.
 
-## Thor test before declaring a fix
+## Thor regression checklist
 
-1. Install the experimental APK over the previous version; keep existing calibration.
-2. Start capture, enable Steady highlights, and capture a static page with R1.
+1. Install the test APK over the previous version; keep existing calibration.
+2. Start capture, verify Steady highlights is on by default, and capture a static page with R1.
 3. Confirm boxes remain visible on repeated R1; tap a box and verify its text.
 4. Enable automatic for 60 seconds on a static page, then change the source text.
    The reader must stay pinned until R1 or explicit selection.

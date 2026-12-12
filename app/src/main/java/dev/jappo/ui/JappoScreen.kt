@@ -239,13 +239,14 @@ fun JappoScreen(
                         SettingToggle("Automatically update lower reader", state.followLiveReader) {
                             state.updateFollowLiveReader(it)
                         }
-                        SettingToggle("Steady highlights · experimental", state.steadyHighlights) {
+                        SettingToggle("Steady highlights", state.steadyHighlights) {
                             state.steadyHighlights = it
+                            state.saveSettings()
                             state.steadyHighlightsAction?.invoke()
                         }
                         if (state.steadyHighlights)
                             Text(
-                                "Fainter borders, without numbers. Test recognition before using automatic."
+                                "Keeps highlights visible during capture. Turn off to use legacy highlights."
                             )
                         SettingToggle("Manga page reading order", state.mangaPage) {
                             state.mangaPage = it
