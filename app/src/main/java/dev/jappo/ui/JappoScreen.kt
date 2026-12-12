@@ -66,9 +66,22 @@ fun JappoScreen(
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
             ) {
+                if (state.detail && !settings) {
+                    TextButton(
+                        onClick = {
+                            actionsExpanded = !actionsExpanded
+                            if (actionsExpanded) scope.launch { scroll.scrollTo(0) }
+                        },
+                        modifier =
+                            Modifier.align(androidx.compose.ui.Alignment.End).heightIn(min = 40.dp),
+                    ) {
+                        Text(if (actionsExpanded) "Hide actions" else "Actions / Settings")
+                    }
+                }
                 if (state.detail && !settings && !edit) {
                     Box(Modifier.fillMaxWidth().weight(0.35f, fill = false)) {
-                        SelectableSentence(state)
+                        if (state.readingMode == "hidden") SelectableSentence(state)
+                        else AnnotatedSentence(state)
                     }
                     InformationTabs(state)
                 }
@@ -138,9 +151,12 @@ fun JappoScreen(
                         Text("Reader orientation")
                         FlowRow {
                             listOf(
-                                    "system" to "System",
+                                    "follow" to "Follow upper display",
+                                    "sensor" to "Full sensor",
                                     "landscape" to "Landscape",
+                                    "reverseLandscape" to "Landscape ↻",
                                     "portrait" to "Portrait",
+                                    "reversePortrait" to "Portrait ↻",
                                 )
                                 .forEach { (value, label) ->
                                     FilterChip(
@@ -156,6 +172,20 @@ fun JappoScreen(
                         Text(
                             "Orientation applies to this reader only; the captured display is independent."
                         )
+                        Text("Reading below words · inferred, not guaranteed")
+                        FlowRow {
+                            listOf("hidden" to "Hidden", "kana" to "Kana", "romaji" to "Romaji")
+                                .forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = state.readingMode == value,
+                                        onClick = {
+                                            state.readingMode = value
+                                            state.saveSettings()
+                                        },
+                                        label = { Text(label) },
+                                    )
+                                }
+                        }
                         Text("Capture & displays", style = MaterialTheme.typography.titleLarge)
                         SettingToggle("Automatic · detect above, keep consultation", state.auto) {
                             state.setAutomatic(it)
@@ -168,6 +198,32 @@ fun JappoScreen(
                         Text(
                             "Highlights target the default display. Physical alignment and touch behavior must be tested on Thor. Imported images are for OCR testing."
                         )
+                        if (state.capturing) {
+                            if (state.selectingRegion)
+                                TextButton(onClick = { state.cancelRegionAction?.invoke() }) {
+                                    Text("Cancel region selection")
+                                }
+                            else
+                                OutlinedButton(onClick = { state.selectRegionAction?.invoke() }) {
+                                    Text("Select OCR region on upper display")
+                                }
+                        }
+                        if (state.ocrRegion != null) {
+                            Text("Custom region active; resets when the source rotates.")
+                            TextButton(onClick = { state.setRegion(null) }) {
+                                Text("Use full screen / lower half")
+                            }
+                            SettingToggle(
+                                "Vertical order · one bubble only",
+                                state.verticalRegion,
+                            ) {
+                                state.verticalRegion = it
+                                state.invalidateDetection()
+                            }
+                            Text(
+                                "Orders recognized columns right to left. Does not correct misread characters. Avoid selecting several bubbles."
+                            )
+                        }
                         Text(diagnostics)
                         Text(state.overlayDiagnostics)
                         displays.forEach { (id, name) ->
@@ -273,9 +329,6 @@ fun JappoScreen(
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
                             )
-                        }
-                        TextButton(onClick = { actionsExpanded = !actionsExpanded }) {
-                            Text(if (actionsExpanded) "Hide actions" else "Actions / Settings")
                         }
                     } else {
                         val regions = state.scan?.regions.orEmpty()

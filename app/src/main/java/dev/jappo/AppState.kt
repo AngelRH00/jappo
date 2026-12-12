@@ -39,7 +39,27 @@ class AppState(application: Application) {
     var scan by mutableStateOf<Scan?>(null)
     var liveScan by mutableStateOf<Scan?>(null)
     var liveStatus by mutableStateOf("Live detection idle")
-    var readerOrientation by mutableStateOf(prefs.getString("orientation", "system") ?: "system")
+    var readerOrientation by
+        mutableStateOf(
+            (prefs.getString("orientation", "follow") ?: "follow").let {
+                if (it == "system") "follow" else it
+            }
+        )
+    var ocrRegion by mutableStateOf<OcrRegion?>(null)
+    var verticalRegion by mutableStateOf(false)
+    var selectingRegion by mutableStateOf(false)
+    var selectRegionAction: (() -> Unit)? = null
+    var cancelRegionAction: (() -> Unit)? = null
+
+    fun setRegion(region: OcrRegion?) {
+        ocrRegion = region
+        if (region == null) verticalRegion = false
+        invalidateDetection()
+        status =
+            if (region == null) "OCR region cleared." else "OCR region selected. R1 registers it."
+    }
+
+    var readingMode by mutableStateOf(prefs.getString("readingMode", "kana") ?: "kana")
     private val liveDetection = LiveDetection()
     private val consultationRevision = ConsultationRevision()
 
@@ -84,6 +104,7 @@ class AppState(application: Application) {
         prefs
             .edit()
             .putString("orientation", readerOrientation)
+            .putString("readingMode", readingMode)
             .putBoolean("immersive", immersive)
             .putBoolean("lowerRegion", lowerRegion)
             .putString("target", target)
@@ -117,9 +138,11 @@ class AppState(application: Application) {
         busy = true
         val generation = ocrGeneration
         val region = lowerRegion
+        val area = if (showOverlay) ocrRegion else null
+        val vertical = showOverlay && verticalRegion
         scope.launch {
             try {
-                val regions = ocr.recognize(bitmap, region)
+                val regions = ocr.recognize(bitmap, region, area, vertical)
                 if (generation != ocrGeneration) return@launch
                 val next = Scan(++sequence, bitmap.width, bitmap.height, regions)
                 if (showOverlay) {

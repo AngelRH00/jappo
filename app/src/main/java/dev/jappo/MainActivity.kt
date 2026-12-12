@@ -92,18 +92,22 @@ class MainActivity : ComponentActivity() {
             notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         val displayManager = getSystemService(DisplayManager::class.java)
         val displays = androidx.compose.runtime.mutableStateOf(displayManager.displays.toList())
+        val displayRevision = androidx.compose.runtime.mutableIntStateOf(0)
         val listener =
             object : DisplayManager.DisplayListener {
                 override fun onDisplayAdded(id: Int) {
                     displays.value = displayManager.displays.toList()
+                    displayRevision.intValue++
                 }
 
                 override fun onDisplayRemoved(id: Int) {
                     displays.value = displayManager.displays.toList()
+                    displayRevision.intValue++
                 }
 
                 override fun onDisplayChanged(id: Int) {
                     displays.value = displayManager.displays.toList()
+                    displayRevision.intValue++
                 }
             }
         displayManager.registerDisplayListener(listener, android.os.Handler(mainLooper))
@@ -115,15 +119,51 @@ class MainActivity : ComponentActivity() {
             }
         )
         setContent {
-            androidx.compose.runtime.LaunchedEffect(state.readerOrientation) {
-                requestedOrientation =
+            val captured =
+                androidx.compose.runtime
+                    .remember(displayRevision.intValue) { displayManager.displays.toList() }
+                    .firstOrNull { it.displayId == android.view.Display.DEFAULT_DISPLAY }
+            val sourceRotation = captured?.rotation
+            androidx.compose.runtime.LaunchedEffect(
+                state.readerOrientation,
+                sourceRotation,
+                captured?.mode?.modeId,
+            ) {
+                val desired =
                     when (state.readerOrientation) {
-                        "portrait" ->
-                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                        "landscape" ->
-                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        "sensor" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                        "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        "reversePortrait" ->
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+                        "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        "reverseLandscape" ->
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                        else ->
+                            if (
+                                captured != null &&
+                                    windowManager.defaultDisplay.displayId != captured.displayId
+                            ) {
+                                when (
+                                    dev.jappo.domain.facingForDisplay(
+                                        captured.mode.physicalWidth,
+                                        captured.mode.physicalHeight,
+                                        captured.rotation,
+                                    )
+                                ) {
+                                    dev.jappo.domain.ReaderFacing.PORTRAIT ->
+                                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    dev.jappo.domain.ReaderFacing.LANDSCAPE ->
+                                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                    dev.jappo.domain.ReaderFacing.REVERSE_PORTRAIT ->
+                                        android.content.pm.ActivityInfo
+                                            .SCREEN_ORIENTATION_REVERSE_PORTRAIT
+                                    dev.jappo.domain.ReaderFacing.REVERSE_LANDSCAPE ->
+                                        android.content.pm.ActivityInfo
+                                            .SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                                }
+                            } else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                     }
+                if (requestedOrientation != desired) requestedOrientation = desired
             }
             androidx.compose.runtime.LaunchedEffect(state.immersive) {
                 val controller =
