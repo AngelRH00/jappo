@@ -11,6 +11,15 @@ class LiveDetection(private val emptyTolerance: Int = 2) {
             emptyCount++
             if (emptyCount < emptyTolerance) return current
         } else emptyCount = 0
+        val previous = current
+        if (
+            !manual &&
+                previous != null &&
+                previous.width == next.width &&
+                previous.height == next.height &&
+                previous.regions == next.regions
+        )
+            return previous
         current = next
         return current
     }

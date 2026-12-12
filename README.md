@@ -4,7 +4,7 @@ Android Japanese reading companion for capturable screen content: video, games a
 
 ## Current alpha
 
-Build-verified APK (not device-validated): `dist/jappo-0.1.5-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
+Build-verified APK (not device-validated): `dist/jappo-0.1.6-alpha.apk`. Separate diagnostic APK: `dist/jappo-0.1.1-alpha-leakcheck.apk`. See `docs/RESOURCE_AUDIT.md` and `docs/PRIMERA_PRUEBA.md`; `docs/VALIDATION.md` preserves the original 0.1.0 report. Public remote: https://github.com/AngelRH00/jappo.
 
 ## Build
 
@@ -34,7 +34,7 @@ The generated dictionary is not committed. `dictionary-provenance.json` records 
 - D-pad / left stick: text blocks, or words inside a consultation.
 - A: open selection / word information. B: back.
 - R1: capture when this app receives the event.
-- Right stick horizontal: tabs. Vertical: scroll.
+- Right stick horizontal: tabs. Vertical: previous/next phrase during consultation, scroll otherwise.
 - L1: toggle upper-screen highlights (when Jappo receives input).
 - Start: send media play/pause to the player selected by Android. It is not a universal game pause.
 
@@ -63,7 +63,7 @@ Buttons are **not global shortcuts**. Joystick Z/RZ axis mapping must be verifie
 - No real game pause, input interception/blocking, global controller hook, accessibility service or root.
 - Custom OCR regions reset when the source display rotates or capture stops. Imported images ignore screen-coordinate regions.
 - No manual preprocessing controls, perspective correction or OCR engine comparison. A limited real-ML-Kit evaluation of one supplied manga page is documented in docs/MANGA_EVALUATION.md; character errors remain, and it is not a general accuracy benchmark.
-- Automatic mode samples OCR at a bounded interval without waiting for a static background. It continues during consultation, pauses when the reader is hidden/screen off or at severe reported thermal pressure. This costs more than signature-only checks and requires physical energy measurements. Highlights describe the last capture and may become stale when the game changes; use R1 to refresh or L1 to hide.
+- Automatic mode samples capture at a bounded interval, skips OCR on unchanged area samples and refreshes at least every ten seconds. It continues during consultation, pauses when the reader is hidden/screen off or at severe reported thermal pressure. This costs more than signature-only checks and requires physical energy measurements. Highlights describe the last capture and may become stale when the game changes; use R1 to refresh or L1 to hide.
 - No configurable button bindings or per-game profiles yet.
 - No saved capture/history, Discord, AI, or Anki integration.
 - No guarantee that a kanji's individual reading can be inferred from the word reading.
@@ -111,3 +111,5 @@ Physical alignment and immersive/touch behavior remain UNVERIFIED until retested
 - Settings → Reader orientation: System / Landscape / Portrait. This does not rotate another application's display.
 - Capture observes the source display, rechecks dimensions/rotation before requests and invalidates obsolete results. Window contexts are reused instead of allocated per sample.
 - Existing PR #1 remains the base of this work; branch protections are not bypassed.
+
+Diagnostic export and physical automatic-mode test protocol: docs/AUTOMATIC_DIAGNOSTICS.md. No capture content is included in exported reports.

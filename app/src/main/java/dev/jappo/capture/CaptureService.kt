@@ -30,6 +30,8 @@ class CaptureService : Service() {
     private lateinit var overlays: OverlayController
     private lateinit var regionSelector: RegionSelector
     private val decoder = FrameDecoder()
+    private val changeGate = dev.jappo.domain.FrameChangeGate()
+    @Volatile private var captureStartedAt = 0L
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     @Volatile private var reader: ImageReader? = null
@@ -131,7 +133,10 @@ class CaptureService : Service() {
         }
     }
     private val frameTimeout = Runnable {
-        if (requestActive) failRequest("No fresh frame received. Try Capture again.")
+        if (requestActive) {
+            state.diagnostics.add("frame_timeouts")
+            failRequest("No fresh frame received. Try Capture again.")
+        }
     }
     private val autoTick =
         object : Runnable {
@@ -318,6 +323,16 @@ class CaptureService : Service() {
             manualVersion = null
             return
         }
+        state.diagnostics.add(if (automatic) "automatic_requests" else "manual_requests")
+        state.diagnostics.add(
+            if (state.highlights) "requests_with_highlights" else "requests_without_highlights"
+        )
+        captureStartedAt = android.os.SystemClock.elapsedRealtime()
+        state.diagnostics.set(
+            "thermal_status",
+            thermalStatus(getSystemService(PowerManager::class.java)).toLong(),
+        )
+        state.diagnostics.set("source_rotation", (geometry?.rotation ?: -1).toLong())
         overlays.suspendForCapture()
         requestActive = true
         val version =
@@ -348,6 +363,51 @@ class CaptureService : Service() {
                     runCatching { virtualDisplay?.surface = null }
                     if (state.highlights) overlays.resumeAfterCapture()
                 }
+            }
+            state.diagnostics.add("frames_received")
+            state.diagnostics.add(
+                "capture_ms_total",
+                android.os.SystemClock.elapsedRealtime() - captureStartedAt,
+            )
+            state.diagnostics.set("capture_width", image.width.toLong())
+            state.diagnostics.set("capture_height", image.height.toLong())
+            val area =
+                (state.ocrRegion
+                        ?: dev.jappo.domain.OcrRegion(
+                            0f,
+                            if (state.lowerRegion) .5f else 0f,
+                            1f,
+                            1f,
+                        ))
+                    .pixels(image.width, image.height)
+            val plane = image.planes[0]
+            val sample = IntArray(128 * 128)
+            for (row in 0 until 128) for (column in 0 until 128) {
+                val x = area.left.toInt() + column * (area.right - area.left).toInt() / 128
+                val y = area.top.toInt() + row * (area.bottom - area.top).toInt() / 128
+                val offset = y * plane.rowStride + x * plane.pixelStride
+                sample[row * 128 + column] =
+                    ((plane.buffer.get(offset).toInt() and 255) +
+                        (plane.buffer.get(offset + 1).toInt() and 255) +
+                        (plane.buffer.get(offset + 2).toInt() and 255)) / 3
+            }
+            val key = "${image.width}:${image.height}:$area:${state.verticalRegion}"
+            if (
+                !changeGate.shouldRecognize(
+                    sample,
+                    key,
+                    android.os.SystemClock.elapsedRealtime(),
+                    !request.automatic,
+                )
+            ) {
+                state.diagnostics.add("unchanged_frames_skipped")
+                main.post {
+                    if (!stopped && request.generation == generation) {
+                        requestActive = false
+                        main.removeCallbacks(frameTimeout)
+                    }
+                }
+                return
             }
             bitmap = decoder.decode(image)
             val delivered = bitmap

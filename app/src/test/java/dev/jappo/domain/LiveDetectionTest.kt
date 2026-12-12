@@ -40,7 +40,8 @@ class LiveDetectionTest {
         live.update(scan(1))
         live.update(scan(2, ""))
         live.update(scan(3))
-        assertEquals(3L, live.update(scan(4, ""))!!.id)
+        assertEquals(1L, live.update(scan(4, ""))!!.id)
+        assertTrue(live.update(scan(5, ""))!!.regions.isEmpty())
     }
 
     @Test
