@@ -2,13 +2,11 @@
 
 ## Status
 
-Enabled by default and persisted across restarts. Verified on the AYN Thor in
-Nekopara with automatic OCR; not a thermal or frame-rate guarantee.
-
-Settings → Capture → Steady highlights.
-Start capture normally. Keep highlights enabled; manual R1 and automatic both use
-the compensated path. Disable this option to return to the previous hide/capture
-behavior. Borders become fainter (64/255 cyan), square, two physical pixels wide,
+Always used when highlights are visible, both in automatic and manual capture.
+The previous hide/capture behavior has been removed. The separate Show/Hide
+highlights action still controls whether any overlays are shown.
+Verified on the AYN Thor in Nekopara; not a thermal or frame-rate guarantee.
+Borders become fainter (64/255 cyan), square, two physical pixels wide,
 with no fill or numeric labels. Touch target sizes and snapshot-bound selection
 are retained. Calibration and reading order are unchanged.
 
@@ -21,17 +19,17 @@ are retained. Calibration and reading order are unchanged.
   same integer rectangles used by the decoder.
 - Capture requests retain an immutable mask. Rendering/geometry is checked after
   two Choreographer callbacks; views are NOT hidden on this path.
-- Toggling highlights/mode or stopping automatic invalidates in-flight requests.
+- Toggling highlights or stopping automatic invalidates in-flight requests.
   Rotation invalidates geometry and capture as before.
 - Buffers are drained before surface attachment. Compensated frames older than
   attachment (or with unknown/zero timestamps) are rejected. This relies on a
   monotonic virtual-display timestamp domain; unsupported firmware may time out.
   Geometry/draw-readiness failures and capture timeouts stop automatic rather than
-  keep retrying invalid compensation. The user can disable Steady highlights.
+  keep retrying invalid compensation. Turn off highlights if necessary.
 - Compensation happens before grayscale change sampling AND before OCR.
   Full decoded bitmaps are only allocated when recognition is needed.
   Correction traverses only owned border pixels, using a row buffer and LUTs.
-- Diagnostic additions: steady_capture_requests, hide_capture_requests,
+- Diagnostic additions: steady_capture_requests,
   compensated_samples, compensated_frames, compensation_ms_total,
   stale_compensation_frames. These include no image/text data.
 
@@ -54,13 +52,13 @@ correction math, NOT complete two-display automatic capture under moving content
 ## Thor regression checklist
 
 1. Install the test APK over the previous version; keep existing calibration.
-2. Start capture, verify Steady highlights is on by default, and capture a static page with R1.
+2. Start capture with highlights visible, then capture a static page with R1.
 3. Confirm boxes remain visible on repeated R1; tap a box and verify its text.
 4. Enable automatic for 60 seconds on a static page, then change the source text.
    The reader must stay pinned until R1 or explicit selection.
 5. Export diagnostics. Repeat the same source with highlights disabled.
 6. Test L1, Stop/restart and each orientation. If capture times out, boxes are
-   misaligned or recognition changes unexpectedly, disable Steady highlights and
+   misaligned or recognition changes unexpectedly, hide the highlights and
    send the status plus diagnostics. Do not silently fall back to masked/black text.
 7. Test a video separately; compare responsiveness and heat. No thermal guarantee.
 

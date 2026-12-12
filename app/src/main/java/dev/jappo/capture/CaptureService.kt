@@ -91,10 +91,10 @@ class CaptureService : Service() {
     private val revealAfterFrame =
         android.view.Choreographer.FrameCallback {
             if (!stopped && scheduled != null) {
-                android.view.Choreographer.getInstance().postFrameCallback(attachAfterHiddenFrame)
+                android.view.Choreographer.getInstance().postFrameCallback(attachAfterOverlayFrame)
             }
         }
-    private val attachAfterHiddenFrame =
+    private val attachAfterOverlayFrame =
         android.view.Choreographer.FrameCallback {
             if (!stopped && scheduled != null) attachSurface.run()
         }
@@ -109,9 +109,7 @@ class CaptureService : Service() {
 
     private fun restoreOverlays() {
         if (!stopped && !requestActive) {
-            overlays.setCompensated(state.steadyHighlights)
             overlays.show(if (state.highlights) overlayScan else null)
-            if (state.highlights) overlays.resumeAfterCapture()
         }
     }
 
@@ -128,17 +126,12 @@ class CaptureService : Service() {
                             pending =
                                 request.copy(
                                     notBeforeNs = System.nanoTime(),
-                                    mask =
-                                        if (state.steadyHighlights && state.highlights)
-                                            overlays.captureMask()
-                                        else null,
+                                    mask = if (state.highlights) overlays.captureMask() else null,
                                 )
                             virtualDisplay?.surface = source.surface
                         } catch (error: Exception) {
-                            if (state.steadyHighlights) {
-                                state.auto = false
-                                main.removeCallbacks(autoTick)
-                            }
+                            state.auto = false
+                            main.removeCallbacks(autoTick)
                             failRequest("Cannot attach capture surface: ${error.message}")
                         }
                     }
@@ -149,10 +142,8 @@ class CaptureService : Service() {
     private val frameTimeout = Runnable {
         if (requestActive) {
             state.diagnostics.add("frame_timeouts")
-            if (state.steadyHighlights) {
-                state.auto = false
-                main.removeCallbacks(autoTick)
-            }
+            state.auto = false
+            main.removeCallbacks(autoTick)
             failRequest("No fresh frame received. Try Capture again.")
         }
     }
@@ -222,11 +213,6 @@ class CaptureService : Service() {
         state.highlightAction = {
             invalidateRequest()
             if (state.highlights) restoreOverlays() else overlays.clear()
-        }
-        state.steadyHighlightsAction = {
-            invalidateRequest()
-            changeGateReset()
-            restoreOverlays()
         }
         startCaptureNotification()
         state.automaticAction = {
@@ -358,10 +344,7 @@ class CaptureService : Service() {
             thermalStatus(getSystemService(PowerManager::class.java)).toLong(),
         )
         state.diagnostics.set("source_rotation", (geometry?.rotation ?: -1).toLong())
-        state.diagnostics.add(
-            if (state.steadyHighlights) "steady_capture_requests" else "hide_capture_requests"
-        )
-        if (!state.steadyHighlights) overlays.suspendForCapture()
+        state.diagnostics.add("steady_capture_requests")
         requestActive = true
         val version =
             if (automatic) state.consultationVersion else manualVersion ?: state.consultationVersion
@@ -395,7 +378,6 @@ class CaptureService : Service() {
             main.post {
                 if (!stopped && request.generation == generation) {
                     runCatching { virtualDisplay?.surface = null }
-                    if (state.highlights) overlays.resumeAfterCapture()
                 }
             }
             state.diagnostics.add("frames_received")
@@ -498,7 +480,7 @@ class CaptureService : Service() {
         requestActive = false
         main.removeCallbacks(attachSurface)
         android.view.Choreographer.getInstance().removeFrameCallback(revealAfterFrame)
-        android.view.Choreographer.getInstance().removeFrameCallback(attachAfterHiddenFrame)
+        android.view.Choreographer.getInstance().removeFrameCallback(attachAfterOverlayFrame)
         main.removeCallbacks(frameTimeout)
         runCatching { virtualDisplay?.surface = null }
     }
@@ -536,7 +518,6 @@ class CaptureService : Service() {
         state.invalidateDetection()
         main.removeCallbacks(autoTick)
         state.highlightAction = null
-        state.steadyHighlightsAction = null
         overlayScan = null
         invalidateRequest()
         state.captureDisplayId = -1
