@@ -1,9 +1,7 @@
 package dev.jappo.capture
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.provider.Settings
@@ -12,7 +10,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
 import dev.jappo.domain.Scan
 import dev.jappo.domain.mapOverlayBox
 
@@ -37,45 +34,48 @@ class OverlayController(
         else displayContext
     private val manager = windowContext.getSystemService(WindowManager::class.java)
 
-    private class Entry(val view: TextView, var snapshot: Scan, var index: Int) {
+    private class Entry(val view: View, var snapshot: Scan, var index: Int) {
         var pressed: Pair<Scan, Int>? = null
     }
 
     private val entries = mutableListOf<Entry>()
-    private var suspended = false
+    private var mask: dev.jappo.domain.HighlightMask? = null
+    private var boxes: List<dev.jappo.domain.PixelRect> = emptyList()
+
+    fun captureMask(): dev.jappo.domain.HighlightMask? {
+        if (entries.isEmpty()) return null
+        check(entries.size == boxes.size) { "Highlight layout not ready" }
+        entries.forEachIndexed { index, entry ->
+            val position = IntArray(2)
+            entry.view.getLocationOnScreen(position)
+            val box = boxes[index]
+            check((entry.view.background as? HighlightDrawable)?.hasDrawn == true) {
+                "Highlight raster is not drawn yet"
+            }
+            check(
+                entry.view.isAttachedToWindow &&
+                    entry.view.visibility == View.VISIBLE &&
+                    position[0] == box.left &&
+                    position[1] == box.top &&
+                    entry.view.width == box.right - box.left &&
+                    entry.view.height == box.bottom - box.top
+            ) {
+                "Highlight geometry differs from capture mask"
+            }
+        }
+        return mask
+    }
 
     fun clear() {
         entries.forEach { runCatching { manager.removeView(it.view) } }
         entries.clear()
-        suspended = false
-    }
-
-    fun suspendForCapture() {
-        suspended = true
-        entries.forEach {
-            it.view.visibility = View.INVISIBLE
-            it.pressed = null
-        }
-    }
-
-    fun resumeAfterCapture() {
-        suspended = false
-        entries.forEach { it.view.visibility = View.VISIBLE }
+        mask = null
+        boxes = emptyList()
     }
 
     @Suppress("ClickableViewAccessibility")
     private fun createEntry(scan: Scan, index: Int): Entry {
-        val view =
-            TextView(windowContext).apply {
-                setTextColor(Color.CYAN)
-                textSize = 11f
-                background =
-                    GradientDrawable().apply {
-                        setColor(0x0822DDCC)
-                        setStroke(2, Color.CYAN)
-                        cornerRadius = 4f
-                    }
-            }
+        val view = View(windowContext)
         val entry = Entry(view, scan, index)
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -125,6 +125,19 @@ class OverlayController(
                         }
                 }
                 .take(60)
+        val nextBoxes =
+            lines.map { (_, _, box) ->
+                dev.jappo.domain.PixelRect(
+                    box.left.toInt(),
+                    box.top.toInt(),
+                    box.left.toInt() + (box.right - box.left).toInt().coerceAtLeast(24),
+                    box.top.toInt() + (box.bottom - box.top).toInt().coerceAtLeast(24),
+                )
+            }
+        if (mask == null || boxes != nextBoxes) {
+            mask = dev.jappo.domain.HighlightMask(scan.width, scan.height, nextBoxes)
+        }
+        boxes = nextBoxes
         while (entries.size > lines.size) {
             val last = entries.removeAt(entries.lastIndex)
             runCatching { manager.removeView(last.view) }
@@ -135,8 +148,8 @@ class OverlayController(
             entry.snapshot = scan
             entry.index = index
             val view = entry.view
-            val label = windowContext.getString(dev.jappo.R.string.region_number, index + 1)
-            if (view.text.toString() != label) view.text = label
+            view.background =
+                HighlightDrawable(mask!!.parts[slot], boxes[slot].left, boxes[slot].top)
             view.contentDescription = text
             val params =
                 WindowManager.LayoutParams(
@@ -173,7 +186,6 @@ class OverlayController(
                     )
                         manager.updateViewLayout(view, params)
                 }
-                view.visibility = if (suspended) View.INVISIBLE else View.VISIBLE
                 if (slot == 0)
                     view.post {
                         if (view.isAttachedToWindow) {

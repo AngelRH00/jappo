@@ -11,8 +11,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.1.8-alpha"
+        versionCode = 11
+        versionName = "1.0.0"
     }
     buildTypes {
         create("leakCheck") {
@@ -21,6 +21,17 @@ android {
             versionNameSuffix = "-leaks"
             matchingFallbacks += listOf("debug")
         }
+    }
+    // Explicit laboratory build only; absent from normal APKs.
+    if (providers.gradleProperty("captureProbe").isPresent) {
+        buildTypes.getByName("debug").applicationIdSuffix = ".captureprobe"
+        sourceSets.getByName("debug") {
+            java.srcDir("src/captureProbe/java")
+            manifest.srcFile("src/captureProbe/AndroidManifest.xml")
+        }
+    }
+    providers.gradleProperty("mangaOcrAssets").orNull?.let {
+        sourceSets.getByName("main").assets.srcDir(it)
     }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.15" }
@@ -37,6 +48,9 @@ android {
 }
 
 dependencies {
+    val ortAar = providers.gradleProperty("mangaOcrRuntimeAar").orNull
+    if (ortAar != null) implementation(files(ortAar))
+    else implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3")

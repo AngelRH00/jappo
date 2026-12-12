@@ -9,7 +9,31 @@ import dev.jappo.language.awaitNativeCompletion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class OcrEngine {
+class OcrEngine(context: android.content.Context? = null) {
+    private val paddle = context?.let { PaddleDialogue(it.applicationContext) }
+
+    private fun readHorizontal(
+        frame: Bitmap,
+        lines: List<com.google.mlkit.vision.text.Text.Line>,
+        fallback: String,
+    ): String {
+        val engine = paddle?.takeIf { it.available } ?: return fallback
+        return try {
+            lines
+                .map { line ->
+                    val bounds = line.boundingBox
+                    if (bounds == null || line.text.length < 3) line.text
+                    else engine.read(frame, bounds).ifBlank { line.text }
+                }
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString("\n") ?: fallback
+        } catch (_: Exception) {
+            fallback
+        } catch (_: LinkageError) {
+            fallback
+        }
+    }
+
     private val recognizer =
         ManagedResource(
             create = { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) },
@@ -21,6 +45,7 @@ class OcrEngine {
         lowerRegion: Boolean,
         region: OcrRegion? = null,
         vertical: Boolean = false,
+        manga: Boolean = false,
     ): List<TextRegion> =
         withContext(Dispatchers.Default) {
             val area =
@@ -79,11 +104,17 @@ class OcrEngine {
                         result.textBlocks.mapNotNull { block ->
                             block.boundingBox?.let { bounds ->
                                 TextRegion(
-                                    block.text,
+                                    if (manga) block.text
+                                    else readHorizontal(input, block.lines, block.text),
                                     box(bounds),
                                     block.lines.mapNotNull { line ->
                                         line.boundingBox?.let { box(it) }
                                     },
+                                    if (manga)
+                                        block.lines.mapNotNull { line ->
+                                            line.boundingBox?.let { TextLine(line.text, box(it)) }
+                                        }
+                                    else emptyList(),
                                 )
                             }
                         }
@@ -93,5 +124,9 @@ class OcrEngine {
             }
         }
 
-    suspend fun release() = withContext(Dispatchers.Default) { recognizer.release() }
+    suspend fun release() =
+        withContext(Dispatchers.Default) {
+            recognizer.release()
+            paddle?.close()
+        }
 }

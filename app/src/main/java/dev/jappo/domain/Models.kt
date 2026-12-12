@@ -4,7 +4,14 @@ import kotlin.math.abs
 
 data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
-data class TextRegion(val text: String, val box: Box, val lines: List<Box> = emptyList())
+data class TextLine(val text: String, val box: Box)
+
+data class TextRegion(
+    val text: String,
+    val box: Box,
+    val lines: List<Box> = emptyList(),
+    val recognizedLines: List<TextLine> = emptyList(),
+)
 
 data class Reading(val surface: String, val base: String, val kana: String)
 

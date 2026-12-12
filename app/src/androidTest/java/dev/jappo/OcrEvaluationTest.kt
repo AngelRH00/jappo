@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.jappo.capture.OcrEngine
+import dev.jappo.domain.mangaReadingOrder
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -27,17 +28,28 @@ class OcrEvaluationTest {
         )
         val original = BitmapFactory.decodeFile(source.path)
         assertNotNull(original)
-        val engine = OcrEngine()
+        val engine =
+            OcrEngine(
+                if (InstrumentationRegistry.getArguments().getString("paddle") == "true") context
+                else null
+            )
         val output = JSONArray()
-        suspend fun evaluate(name: String, bitmap: Bitmap, vertical: Boolean = false) {
+        suspend fun evaluate(
+            name: String,
+            bitmap: Bitmap,
+            vertical: Boolean = false,
+            manga: Boolean = false,
+        ) {
             val start = System.nanoTime()
-            val regions =
+            val recognized =
                 engine.recognize(
                     bitmap,
                     false,
                     if (vertical) dev.jappo.domain.OcrRegion(0f, 0f, 1f, 1f) else null,
                     vertical,
+                    manga,
                 )
+            val regions = if (manga) mangaReadingOrder(recognized) else recognized
             output.put(
                 JSONObject()
                     .put("variant", name)
@@ -70,6 +82,7 @@ class OcrEvaluationTest {
         }
         try {
             evaluate("full", original)
+            evaluate("full-manga", original, manga = true)
             val regions = JSONArray(spec.readText())
             for (i in 0 until regions.length()) {
                 val region = regions.getJSONObject(i)
@@ -127,7 +140,7 @@ class OcrEvaluationTest {
                 }
             }
             File(context.filesDir, "ocr-evaluation-result.json").writeText(output.toString(2))
-            assertEquals(1 + regions.length() * 4, output.length())
+            assertEquals(2 + regions.length() * 4, output.length())
         } finally {
             engine.release()
             original.recycle()

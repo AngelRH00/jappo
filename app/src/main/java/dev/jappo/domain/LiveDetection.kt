@@ -53,3 +53,20 @@ class ConsultationRevision {
 
     fun accepts(expected: Long): Boolean = expected == value
 }
+
+internal fun followRegionIndex(regions: List<TextRegion>, previous: TextRegion?): Int {
+    val readable = regions.indices.filter { regions[it].text.isNotBlank() }
+    if (previous != null) {
+        readable
+            .filter { regions[it].text == previous.text }
+            .minByOrNull {
+                val box = regions[it].box
+                kotlin.math.abs(box.left - previous.box.left) +
+                    kotlin.math.abs(box.top - previous.box.top)
+            }
+            ?.let {
+                return it
+            }
+    }
+    return readable.firstOrNull() ?: -1
+}

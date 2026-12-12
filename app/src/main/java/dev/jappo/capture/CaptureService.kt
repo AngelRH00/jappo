@@ -19,6 +19,8 @@ class CaptureService : Service() {
         val generation: Long,
         val automatic: Boolean,
         val consultationVersion: Long,
+        val mask: dev.jappo.domain.HighlightMask? = null,
+        val notBeforeNs: Long = 0,
     )
 
     private val state
@@ -89,10 +91,10 @@ class CaptureService : Service() {
     private val revealAfterFrame =
         android.view.Choreographer.FrameCallback {
             if (!stopped && scheduled != null) {
-                android.view.Choreographer.getInstance().postFrameCallback(attachAfterHiddenFrame)
+                android.view.Choreographer.getInstance().postFrameCallback(attachAfterOverlayFrame)
             }
         }
-    private val attachAfterHiddenFrame =
+    private val attachAfterOverlayFrame =
         android.view.Choreographer.FrameCallback {
             if (!stopped && scheduled != null) attachSurface.run()
         }
@@ -108,7 +110,6 @@ class CaptureService : Service() {
     private fun restoreOverlays() {
         if (!stopped && !requestActive) {
             overlays.show(if (state.highlights) overlayScan else null)
-            if (state.highlights) overlays.resumeAfterCapture()
         }
     }
 
@@ -121,10 +122,16 @@ class CaptureService : Service() {
                 main.post {
                     if (!stopped && request.generation == generation && source === reader) {
                         scheduled = null
-                        pending = request
                         try {
+                            pending =
+                                request.copy(
+                                    notBeforeNs = System.nanoTime(),
+                                    mask = if (state.highlights) overlays.captureMask() else null,
+                                )
                             virtualDisplay?.surface = source.surface
                         } catch (error: Exception) {
+                            state.auto = false
+                            main.removeCallbacks(autoTick)
                             failRequest("Cannot attach capture surface: ${error.message}")
                         }
                     }
@@ -135,6 +142,8 @@ class CaptureService : Service() {
     private val frameTimeout = Runnable {
         if (requestActive) {
             state.diagnostics.add("frame_timeouts")
+            state.auto = false
+            main.removeCallbacks(autoTick)
             failRequest("No fresh frame received. Try Capture again.")
         }
     }
@@ -201,12 +210,14 @@ class CaptureService : Service() {
             regionSelector.close()
             state.selectingRegion = false
         }
-        state.highlightAction = { if (state.highlights) restoreOverlays() else overlays.clear() }
+        state.highlightAction = {
+            invalidateRequest()
+            if (state.highlights) restoreOverlays() else overlays.clear()
+        }
         startCaptureNotification()
         state.automaticAction = {
             main.removeCallbacks(autoTick)
-            if (!state.auto && (pending?.automatic == true || scheduled?.automatic == true))
-                invalidateRequest()
+            if (!state.auto) invalidateRequest()
             if (!state.auto) {
                 state.invalidateDetection()
                 overlayScan = null
@@ -333,7 +344,7 @@ class CaptureService : Service() {
             thermalStatus(getSystemService(PowerManager::class.java)).toLong(),
         )
         state.diagnostics.set("source_rotation", (geometry?.rotation ?: -1).toLong())
-        overlays.suspendForCapture()
+        state.diagnostics.add("steady_capture_requests")
         requestActive = true
         val version =
             if (automatic) state.consultationVersion else manualVersion ?: state.consultationVersion
@@ -357,11 +368,16 @@ class CaptureService : Service() {
             val request = pending ?: return
             requestGeneration = request.generation
             if (source !== reader) return
+            // Virtual-display image timestamps are monotonic. Reject stale or unknown
+            // timestamps rather than compensate a frame from before this mask was frozen.
+            if (request.mask != null && image.timestamp < request.notBeforeNs) {
+                state.diagnostics.add("stale_compensation_frames")
+                return
+            }
             pending = null
             main.post {
                 if (!stopped && request.generation == generation) {
                     runCatching { virtualDisplay?.surface = null }
-                    if (state.highlights) overlays.resumeAfterCapture()
                 }
             }
             state.diagnostics.add("frames_received")
@@ -380,16 +396,22 @@ class CaptureService : Service() {
                             1f,
                         ))
                     .pixels(image.width, image.height)
+            if (request.mask != null) state.diagnostics.add("compensated_samples")
             val plane = image.planes[0]
             val sample = IntArray(128 * 128)
             for (row in 0 until 128) for (column in 0 until 128) {
                 val x = area.left.toInt() + column * (area.right - area.left).toInt() / 128
                 val y = area.top.toInt() + row * (area.bottom - area.top).toInt() / 128
                 val offset = y * plane.rowStride + x * plane.pixelStride
+                val r = plane.buffer.get(offset).toInt() and 255
+                val g = plane.buffer.get(offset + 1).toInt() and 255
+                val b = plane.buffer.get(offset + 2).toInt() and 255
                 sample[row * 128 + column] =
-                    ((plane.buffer.get(offset).toInt() and 255) +
-                        (plane.buffer.get(offset + 1).toInt() and 255) +
-                        (plane.buffer.get(offset + 2).toInt() and 255)) / 3
+                    if (request.mask?.contains(x, y) == true)
+                        (dev.jappo.domain.HighlightInverse.red(r) +
+                            dev.jappo.domain.HighlightInverse.cyan(g) +
+                            dev.jappo.domain.HighlightInverse.cyan(b)) / 3
+                    else (r + g + b) / 3
             }
             val key = "${image.width}:${image.height}:$area:${state.verticalRegion}"
             if (
@@ -410,6 +432,15 @@ class CaptureService : Service() {
                 return
             }
             bitmap = decoder.decode(image)
+            request.mask?.let {
+                val begin = SystemClock.elapsedRealtime()
+                compensateHighlights(bitmap!!, it)
+                state.diagnostics.add("compensated_frames")
+                state.diagnostics.add(
+                    "compensation_ms_total",
+                    SystemClock.elapsedRealtime() - begin,
+                )
+            }
             val delivered = bitmap
             if (
                 main.post {
@@ -438,6 +469,10 @@ class CaptureService : Service() {
         }
     }
 
+    private fun changeGateReset() {
+        frames.post { changeGate.reset() }
+    }
+
     private fun invalidateRequest() {
         generation++
         scheduled = null
@@ -445,7 +480,7 @@ class CaptureService : Service() {
         requestActive = false
         main.removeCallbacks(attachSurface)
         android.view.Choreographer.getInstance().removeFrameCallback(revealAfterFrame)
-        android.view.Choreographer.getInstance().removeFrameCallback(attachAfterHiddenFrame)
+        android.view.Choreographer.getInstance().removeFrameCallback(attachAfterOverlayFrame)
         main.removeCallbacks(frameTimeout)
         runCatching { virtualDisplay?.surface = null }
     }
