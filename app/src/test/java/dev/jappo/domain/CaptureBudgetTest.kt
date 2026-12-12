@@ -6,12 +6,11 @@ import org.junit.Test
 
 class CaptureBudgetTest {
     @Test
-    fun skipsBackgroundBusyConsultationAndSevereHeat() {
-        assertTrue(CaptureBudget.automaticAllowed(true, false, false, 0))
-        assertFalse(CaptureBudget.automaticAllowed(false, false, false, 0))
-        assertFalse(CaptureBudget.automaticAllowed(true, true, false, 0))
-        assertFalse(CaptureBudget.automaticAllowed(true, false, true, 0))
-        assertFalse(CaptureBudget.automaticAllowed(true, false, false, 3))
+    fun liveDetectionRunsWhileConsultingButStopsForBackgroundBusyOrHeat() {
+        assertTrue(CaptureBudget.automaticAllowed(true, false, 0))
+        assertFalse(CaptureBudget.automaticAllowed(false, false, 0))
+        assertFalse(CaptureBudget.automaticAllowed(true, true, 0))
+        assertFalse(CaptureBudget.automaticAllowed(true, false, 3))
     }
 
     @Test
